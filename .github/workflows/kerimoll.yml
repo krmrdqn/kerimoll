@@ -1,0 +1,236 @@
+
+name: Kerimoll APK Olustur
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/kerimoll.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Java kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle kur
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Kerimoll uygulamasini olustur
+        shell: bash
+        run: |
+          mkdir -p app/src/main/assets
+          mkdir -p app/src/main/java/com/kerimoll/app
+          mkdir -p app/src/main/res/drawable
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "Kerimoll"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'com.kerimoll.app'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.kerimoll.app'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="Kerimoll"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:icon="@drawable/ic_kerimoll">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/drawable/ic_kerimoll.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:fillColor="#160A2B"
+                  android:pathData="M0,0h108v108h-108z"/>
+              <path android:fillColor="#8738F5"
+                  android:pathData="M54,5a49,49 0,1 0,0 98a49,49 0,1 0,0 -98"/>
+              <path android:fillColor="#FFFFFF"
+                  android:pathData="M30,27h8v23l22,-23h11L49,50l23,31L61,81L43,56l-5,5v20h-8z"/>
+              <path android:fillColor="#FFFFFF"
+                  android:pathData="M76,75a5,5 0,1 0,0 10a5,5 0,1 0,0 -10"/>
+          </vector>
+          EOF
+
+          cat > app/src/main/java/com/kerimoll/app/MainActivity.java <<'EOF'
+          package com.kerimoll.app;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import android.webkit.WebSettings;
+          import android.webkit.WebViewClient;
+
+          public class MainActivity extends Activity {
+              WebView web;
+              @Override
+              public void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  web = new WebView(this);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  web.setWebViewClient(new WebViewClient());
+                  setContentView(web);
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+              @Override
+              public void onBackPressed() {
+                  if (web != null && web.canGoBack()) web.goBack();
+                  else super.onBackPressed();
+              }
+          }
+          EOF
+
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!doctype html>
+          <html lang="tr">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <meta name="theme-color" content="#10091e">
+          <title>Kerimoll</title>
+          <style>
+          *{box-sizing:border-box}
+          body{margin:0;background:#0d0917;color:white;font:15px Arial,sans-serif}
+          header{padding:17px;background:#160d27;display:flex;align-items:center;gap:10px;border-bottom:1px solid #39234f;position:sticky;top:0;z-index:3}
+          .logo{background:linear-gradient(135deg,#c04aff,#6421d7);padding:9px 12px;border-radius:13px;font-size:22px;font-weight:bold}
+          .brand{font-size:25px;font-weight:900}.brand span{color:#bd6bff}
+          main{padding:15px 14px 95px;max-width:700px;margin:auto}
+          .search,input,select,textarea{background:#211632;color:white;border:1px solid #493361;border-radius:12px;padding:13px;width:100%;margin:6px 0 12px}
+          .hero{padding:23px;border-radius:20px;background:linear-gradient(120deg,#6821b6,#201037);margin:15px 0}
+          .hero h1{font-size:27px;margin:0 0 8px}.hero p{color:#e3c9ff}
+          h2{font-size:19px;margin:20px 0 12px}
+          .cats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+          .cat{background:#211632;border:1px solid #493361;border-radius:13px;padding:13px 3px;text-align:center;font-size:12px}
+          .cat b{display:block;font-size:24px;margin-bottom:6px}
+          .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+          .card{background:#211632;border:1px solid #39264d;border-radius:15px;overflow:hidden}
+          .pic{height:112px;display:grid;place-items:center;font-size:48px;background:#302044}
+          .info{padding:10px}.price{color:#c58aff;font-size:18px;font-weight:bold;margin-top:7px}
+          button{border:0;border-radius:12px;padding:12px;color:white;background:#8438ed;font-weight:bold}
+          .wide{width:100%;margin-top:8px}
+          nav{position:fixed;bottom:0;left:0;right:0;background:#170e25;border-top:1px solid #493361;display:flex;justify-content:space-around;padding:10px 2px}
+          nav button{background:none;color:#d4c2e7;font-size:11px;padding:5px}
+          .page{display:none}.page.active{display:block}
+          .muted{color:#b8a7c9;font-size:12px}
+          .item{background:#211632;padding:13px;border-radius:13px;margin:9px 0}
+          </style>
+          </head>
+          <body>
+          <header><div class="logo">K</div><div class="brand">Keri<span>moll</span></div></header>
+          <main>
+          <section id="home" class="page active">
+          <input class="search" id="search" placeholder="⌕ Ürün veya kategori ara..." oninput="render()">
+          <div class="hero"><h1>Al, Sat, Keşfet!</h1><p>Aradığın fırsatlar Kerimoll'da.</p><button onclick="go('categories')">Alışverişe başla →</button></div>
+          <h2>Kategoriler</h2><div class="cats" id="cats"></div>
+          <h2>Öne çıkan ilanlar</h2><div class="grid" id="products"></div>
+          </section>
+          <section id="categories" class="page"><h2>Kategoriler</h2><div class="cats" id="allcats"></div></section>
+          <section id="sell" class="page">
+          <h2>Ücretsiz ilan ver</h2>
+          <input id="name" placeholder="Ürün adı">
+          <input id="price" type="number" placeholder="Fiyat (TL)">
+          <select id="category"></select>
+          <textarea id="desc" placeholder="Ürün açıklaması"></textarea>
+          <button class="wide" onclick="add()">İlanı yayınla</button>
+          <p class="muted">İlanlar bu cihazda saklanır.</p>
+          </section>
+          <section id="favorites" class="page"><h2>Favorilerim</h2><div id="favlist"></div></section>
+          <section id="profile" class="page"><div class="hero"><h1>Kerimoll</h1><p>Alışverişin yeni adresi.</p></div><div class="item">✨ Kendi ilanlarını oluştur</div><div class="item">♡ Favori ürünlerini sakla</div><p class="muted">Kerimoll sürüm 1.0</p></section>
+          </main>
+          <nav>
+          <button onclick="go('home')">⌂<br>Ana Sayfa</button>
+          <button onclick="go('categories')">▦<br>Kategoriler</button>
+          <button onclick="go('sell')">＋<br>İlan Ver</button>
+          <button onclick="go('favorites')">♡<br>Favoriler</button>
+          <button onclick="go('profile')">♙<br>Profil</button>
+          </nav>
+          <script>
+          const cats=[['Elektronik','📱'],['Moda','👕'],['Ev & Yaşam','🛋️'],['Spor','🏀'],['Otomotiv','🚗'],['Dekorasyon','💡'],['Kozmetik','🧴'],['Diğer','🎁']];
+          let products=JSON.parse(localStorage.getItem('km_products')||'null')||[
+          {id:1,n:'Kablosuz kulaklık',p:1250,c:'Elektronik',e:'🎧',d:'Temiz ve kullanıma hazır.'},
+          {id:2,n:'Şehir bisikleti',p:4800,c:'Spor',e:'🚲',d:'Bakımları yapılmıştır.'},
+          {id:3,n:'Masa lambası',p:650,c:'Ev & Yaşam',e:'💡',d:'Şık tasarım.'},
+          {id:4,n:'Sırt çantası',p:890,c:'Moda',e:'🎒',d:'Günlük kullanıma uygun.'}
+          ];
+          let favorites=JSON.parse(localStorage.getItem('km_favs')||'[]');
+          function save(){localStorage.setItem('km_products',JSON.stringify(products));localStorage.setItem('km_favs',JSON.stringify(favorites))}
+          function go(id){document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));document.getElementById(id).classList.add('active');if(id==='favorites')fav();window.scrollTo(0,0)}
+          function catHTML(){return cats.map(c=>`<button class="cat" onclick="filter('${c[0]}')"><b>${c[1]}</b>${c[0]}</button>`).join('')}
+          document.getElementById('cats').innerHTML=catHTML();document.getElementById('allcats').innerHTML=catHTML();
+          document.getElementById('category').innerHTML=cats.map(c=>`<option>${c[0]}</option>`).join('');
+          let selected='';
+          function filter(c){selected=c;go('home');render()}
+          function render(){let q=document.getElementById('search').value.toLocaleLowerCase('tr');let a=products.filter(x=>(!selected||x.c===selected)&&(x.n+' '+x.c).toLocaleLowerCase('tr').includes(q));document.getElementById('products').innerHTML=a.map(card).join('')||'<p class="muted">Ürün bulunamadı.</p>'}
+          function card(x){return `<div class="card"><div class="pic">${x.e}</div><div class="info"><b>${x.n}</b><div class="price">${Number(x.p).toLocaleString('tr-TR')} TL</div><div class="muted">${x.c}</div><button class="wide" onclick="toggle(${x.id})">${favorites.includes(x.id)?'♥ Favoride':'♡ Favorile'}</button></div></div>`}
+          function toggle(id){favorites.includes(id)?favorites=favorites.filter(x=>x!==id):favorites.push(id);save();render()}
+          function fav(){document.getElementById('favlist').innerHTML=products.filter(x=>favorites.includes(x.id)).map(card).join('')||'<p class="muted">Henüz favorin yok.</p>'}
+          function add(){let n=document.getElementById('name').value.trim(),p=Number(document.getElementById('price').value),c=document.getElementById('category').value,d=document.getElementById('desc').value;if(!n||p<=0){alert('Ürün adı ve fiyat gir.');return}let e=cats.find(x=>x[0]===c)[1];products.unshift({id:Date.now(),n,p,c,d,e});save();document.getElementById('name').value='';document.getElementById('price').value='';document.getElementById('desc').value='';render();go('home');alert('İlan cihazına kaydedildi.')}
+          render();
+          </script>
+          </body></html>
+          EOF
+
+      - name: APK olustur
+        run: gradle assembleDebug
+
+      - name: APK dosyasini yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kerimoll-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
