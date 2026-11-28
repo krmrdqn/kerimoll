@@ -1,5 +1,5 @@
 
-name: Sekreterim APK Oluştur
+name: Sekreterim Pro APK
 
 on:
   workflow_dispatch:
@@ -15,14 +15,14 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Java 17 kur
-        uses: actions/setup-java@v6
+      - name: Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Gradle kur
-        uses: gradle/actions/setup-gradle@v6
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
@@ -30,11 +30,10 @@ jobs:
         shell: bash
         run: |
           set -e
-
           mkdir -p app/src/main/java/com/sekreterim/app
           mkdir -p app/src/main/assets
-          mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/drawable
 
           cat > settings.gradle <<'EOF'
           pluginManagement {
@@ -73,9 +72,9 @@ jobs:
               defaultConfig {
                   applicationId 'com.sekreterim.app'
                   minSdk 23
-                  targetSdk 35
-                  versionCode 1
-                  versionName '1.0'
+                  targetSdk 32
+                  versionCode 3
+                  versionName '3.0'
               }
           }
           EOF
@@ -83,6 +82,12 @@ jobs:
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+              <uses-permission android:name="android.permission.CAMERA"/>
+              <uses-permission android:name="android.permission.READ_CONTACTS"/>
+              <uses-permission android:name="android.permission.READ_SMS"/>
+              <uses-permission android:name="android.permission.RECEIVE_SMS"/>
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
 
               <application
                   android:theme="@style/AppTheme"
@@ -93,13 +98,24 @@ jobs:
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
-
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
-
                   </activity>
+
+                  <receiver
+                      android:name=".ReminderReceiver"
+                      android:exported="false"/>
+
+                  <receiver
+                      android:name=".SmsReceiver"
+                      android:exported="true"
+                      android:permission="android.permission.BROADCAST_SMS">
+                      <intent-filter android:priority="500">
+                          <action android:name="android.provider.Telephony.SMS_RECEIVED"/>
+                      </intent-filter>
+                  </receiver>
               </application>
           </manifest>
           EOF
@@ -122,15 +138,118 @@ jobs:
               android:height="108dp"
               android:viewportWidth="108"
               android:viewportHeight="108">
-              <path android:fillColor="#080808"
-                  android:pathData="M0,0h108v108h-108z"/>
+              <path android:fillColor="#090909" android:pathData="M0,0h108v108h-108z"/>
+              <path android:fillColor="#E9B82E" android:pathData="M24,16h60v76h-60z"/>
+              <path android:fillColor="#090909" android:pathData="M32,25h44v58h-44z"/>
               <path android:fillColor="#E9B82E"
-                  android:pathData="M29,18h50a5,5 0,0 1,5 5v62a5,5 0,0 1,-5 5h-50a5,5 0,0 1,-5 -5v-62a5,5 0,0 1,5 -5z"/>
-              <path android:fillColor="#080808"
-                  android:pathData="M34,28h40v51h-40z"/>
-              <path android:fillColor="#E9B82E"
-                  android:pathData="M39,39l4,4 7,-8 3,3 -10,11 -7,-7z M57,40h12v3h-12z M39,54l4,4 7,-8 3,3 -10,11 -7,-7z M57,55h12v3h-12z M39,69l4,4 7,-8 3,3 -10,11 -7,-7z M57,70h12v3h-12z"/>
+                  android:pathData="M39,38h30v4h-30z M39,50h30v4h-30z M39,62h23v4h-23z"/>
           </vector>
+          EOF
+
+          cat > app/src/main/java/com/sekreterim/app/ReminderReceiver.java <<'EOF'
+          package com.sekreterim.app;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.os.Build;
+
+          public class ReminderReceiver extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context c, Intent i) {
+                  String title = i.getStringExtra("title");
+                  if (title == null) title = "Hatırlatıcınız";
+
+                  NotificationManager nm =
+                      (NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
+
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      nm.createNotificationChannel(new NotificationChannel(
+                          "sekreterim", "Sekreterim Hatırlatıcıları",
+                          NotificationManager.IMPORTANCE_HIGH));
+                  }
+
+                  Intent open = new Intent(c, MainActivity.class);
+                  PendingIntent pi = PendingIntent.getActivity(c, 1, open,
+                      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+                  Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                      ? new Notification.Builder(c, "sekreterim")
+                      : new Notification.Builder(c);
+
+                  b.setSmallIcon(R.drawable.ic_sekreterim)
+                      .setContentTitle("Sekreterim")
+                      .setContentText(title)
+                      .setContentIntent(pi)
+                      .setAutoCancel(true);
+
+                  nm.notify((int)(System.currentTimeMillis() % 100000), b.build());
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/sekreterim/app/SmsReceiver.java <<'EOF'
+          package com.sekreterim.app;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.os.Build;
+          import android.provider.Telephony;
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+
+          public class SmsReceiver extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context c, Intent i) {
+                  if (!Telephony.Sms.Intents.SMS_RECEIVED_ACTION.equals(i.getAction())) return;
+
+                  StringBuilder body = new StringBuilder();
+                  String sender = "Yeni SMS";
+
+                  for (android.telephony.SmsMessage m :
+                      Telephony.Sms.Intents.getMessagesFromIntent(i)) {
+                      if (m.getOriginatingAddress() != null)
+                          sender = m.getOriginatingAddress();
+                      if (m.getMessageBody() != null)
+                          body.append(m.getMessageBody());
+                  }
+
+                  NotificationManager nm =
+                      (NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
+
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      nm.createNotificationChannel(new NotificationChannel(
+                          "sekreterim_sms", "SMS bildirimleri",
+                          NotificationManager.IMPORTANCE_DEFAULT));
+                  }
+
+                  Intent open = new Intent(c, MainActivity.class);
+                  PendingIntent pi = PendingIntent.getActivity(c, 2, open,
+                      PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+                  Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                      ? new Notification.Builder(c, "sekreterim_sms")
+                      : new Notification.Builder(c);
+
+                  String preview = body.length() > 90
+                      ? body.substring(0, 90) + "…" : body.toString();
+
+                  b.setSmallIcon(R.drawable.ic_sekreterim)
+                      .setContentTitle("SMS • " + sender)
+                      .setContentText(preview)
+                      .setContentIntent(pi)
+                      .setAutoCancel(true);
+
+                  nm.notify((int)(System.currentTimeMillis() % 100000) + 100000, b.build());
+              }
+          }
           EOF
 
           cat > app/src/main/java/com/sekreterim/app/MainActivity.java <<'EOF'
@@ -141,15 +260,24 @@ jobs:
           import android.webkit.WebView;
           import android.webkit.WebSettings;
           import android.webkit.JavascriptInterface;
+          import android.app.AlarmManager;
+          import android.app.PendingIntent;
           import android.content.Intent;
+          import android.os.Build;
           import android.provider.MediaStore;
+          import android.provider.ContactsContract;
+          import android.database.Cursor;
           import android.graphics.Bitmap;
           import android.media.MediaRecorder;
           import android.media.MediaPlayer;
           import android.widget.Toast;
+          import android.Manifest;
+          import android.content.pm.PackageManager;
           import java.io.File;
           import java.io.ByteArrayOutputStream;
           import android.util.Base64;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
 
           public class MainActivity extends Activity {
               WebView web;
@@ -157,24 +285,20 @@ jobs:
               MediaPlayer player;
               File recordingFile;
               static final int CAMERA_REQUEST = 71;
+              static final int CONTACTS_PERMISSION = 74;
+              static final int SMS_PERMISSION = 75;
 
               @Override
-              protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-
-                  getWindow().setFlags(
-                      android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                      android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
-                  );
+              public void onCreate(Bundle b) {
+                  super.onCreate(b);
 
                   web = new WebView(this);
                   web.setBackgroundColor(0xFF090909);
 
-                  WebSettings settings = web.getSettings();
-                  settings.setJavaScriptEnabled(true);
-                  settings.setDomStorageEnabled(true);
-                  settings.setAllowFileAccess(true);
-                  settings.setMediaPlaybackRequiresUserGesture(false);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true);
 
                   web.addJavascriptInterface(new Bridge(), "Native");
                   setContentView(web);
@@ -183,16 +307,70 @@ jobs:
 
               class Bridge {
                   @JavascriptInterface
+                  public void requestContacts() {
+                      runOnUiThread(() -> {
+                          if (checkSelfPermission(Manifest.permission.READ_CONTACTS)
+                              != PackageManager.PERMISSION_GRANTED) {
+                              requestPermissions(new String[]{
+                                  Manifest.permission.READ_CONTACTS
+                              }, CONTACTS_PERMISSION);
+                          } else sendContacts();
+                      });
+                  }
+
+                  @JavascriptInterface
+                  public void requestSms() {
+                      runOnUiThread(() -> {
+                          if (checkSelfPermission(Manifest.permission.READ_SMS)
+                              != PackageManager.PERMISSION_GRANTED ||
+                              checkSelfPermission(Manifest.permission.RECEIVE_SMS)
+                              != PackageManager.PERMISSION_GRANTED) {
+                              requestPermissions(new String[]{
+                                  Manifest.permission.READ_SMS,
+                                  Manifest.permission.RECEIVE_SMS
+                              }, SMS_PERMISSION);
+                          } else sendSms();
+                      });
+                  }
+
+                  @JavascriptInterface
+                  public void scheduleReminder(String title, long when, String id) {
+                      if (when <= System.currentTimeMillis()) return;
+
+                      AlarmManager a = (AlarmManager)getSystemService(ALARM_SERVICE);
+                      Intent in = new Intent(MainActivity.this, ReminderReceiver.class);
+                      in.putExtra("title", title);
+
+                      PendingIntent p = PendingIntent.getBroadcast(
+                          MainActivity.this, id.hashCode(), in,
+                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+                      if (Build.VERSION.SDK_INT >= 23)
+                          a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, p);
+                      else
+                          a.set(AlarmManager.RTC_WAKEUP, when, p);
+                  }
+
+                  @JavascriptInterface
+                  public void cancelReminder(String id) {
+                      AlarmManager a = (AlarmManager)getSystemService(ALARM_SERVICE);
+                      Intent in = new Intent(MainActivity.this, ReminderReceiver.class);
+                      PendingIntent p = PendingIntent.getBroadcast(
+                          MainActivity.this, id.hashCode(), in,
+                          PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                      a.cancel(p);
+                      p.cancel();
+                  }
+
+                  @JavascriptInterface
                   public void startRecording() {
                       runOnUiThread(() -> {
-                          if (checkSelfPermission("android.permission.RECORD_AUDIO")
-                              != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                              requestPermissions(
-                                  new String[]{"android.permission.RECORD_AUDIO"}, 72
-                              );
-                          } else {
-                              beginRecording();
-                          }
+                          if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                              != PackageManager.PERMISSION_GRANTED) {
+                              requestPermissions(new String[]{
+                                  Manifest.permission.RECORD_AUDIO
+                              }, 72);
+                          } else beginRecording();
                       });
                   }
 
@@ -204,23 +382,16 @@ jobs:
                                   recorder.stop();
                                   recorder.release();
                                   recorder = null;
-
                                   web.evaluateJavascript(
                                       "window.audioSaved(" +
-                                      org.json.JSONObject.quote(recordingFile.getName()) + ")",
-                                      null
-                                  );
+                                      JSONObject.quote(recordingFile.getName()) + ")", null);
                               }
                           } catch (Exception e) {
                               if (recorder != null) {
                                   recorder.release();
                                   recorder = null;
                               }
-                              Toast.makeText(
-                                  MainActivity.this,
-                                  "Kayıt tamamlanamadı",
-                                  Toast.LENGTH_SHORT
-                              ).show();
+                              toast("Kayıt tamamlanamadı");
                           }
                       });
                   }
@@ -229,14 +400,10 @@ jobs:
                   public void takePhoto() {
                       runOnUiThread(() -> {
                           try {
-                              Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-                              startActivityForResult(intent, CAMERA_REQUEST);
+                              startActivityForResult(
+                                  new Intent(MediaStore.ACTION_IMAGE_CAPTURE), CAMERA_REQUEST);
                           } catch (Exception e) {
-                              Toast.makeText(
-                                  MainActivity.this,
-                                  "Kamera açılamadı",
-                                  Toast.LENGTH_SHORT
-                              ).show();
+                              toast("Kamera açılamadı");
                           }
                       });
                   }
@@ -245,49 +412,93 @@ jobs:
                   public void playRecording(String name) {
                       runOnUiThread(() -> {
                           try {
-                              if (player != null) {
-                                  player.release();
-                                  player = null;
-                              }
-
-                              File folder = new File(getFilesDir(), "recordings");
-                              File file = new File(folder, new File(name).getName());
-
+                              if (player != null) player.release();
+                              File f = new File(new File(getFilesDir(), "recordings"),
+                                  new File(name).getName());
                               player = new MediaPlayer();
-                              player.setDataSource(file.getAbsolutePath());
+                              player.setDataSource(f.getAbsolutePath());
                               player.prepare();
                               player.start();
                           } catch (Exception e) {
-                              Toast.makeText(
-                                  MainActivity.this,
-                                  "Ses kaydı açılamadı",
-                                  Toast.LENGTH_SHORT
-                              ).show();
+                              toast("Ses kaydı açılamadı");
                           }
                       });
                   }
+              }
 
-                  @JavascriptInterface
-                  public void showMessage(String message) {
-                      runOnUiThread(() ->
-                          Toast.makeText(
-                              MainActivity.this,
-                              message,
-                              Toast.LENGTH_SHORT
-                          ).show()
-                      );
+              void toast(String t) {
+                  Toast.makeText(this, t, Toast.LENGTH_SHORT).show();
+              }
+
+              void sendContacts() {
+                  if (checkSelfPermission(Manifest.permission.READ_CONTACTS)
+                      != PackageManager.PERMISSION_GRANTED) {
+                      web.evaluateJavascript(
+                          "showPermissionMessage('Rehber izni verilmedi.')", null);
+                      return;
                   }
+
+                  JSONArray arr = new JSONArray();
+
+                  try (Cursor c = getContentResolver().query(
+                      ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                      new String[]{
+                          ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                          ContactsContract.CommonDataKinds.Phone.NUMBER
+                      }, null, null,
+                      ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE LOCALIZED ASC")) {
+
+                      if (c != null) {
+                          while (c.moveToNext()) {
+                              JSONObject o = new JSONObject();
+                              o.put("name", c.getString(0));
+                              o.put("number", c.getString(1));
+                              arr.put(o);
+                          }
+                      }
+                  } catch (Exception ignored) {}
+
+                  web.evaluateJavascript(
+                      "showContacts(" + JSONObject.quote(arr.toString()) + ")", null);
+              }
+
+              void sendSms() {
+                  if (checkSelfPermission(Manifest.permission.READ_SMS)
+                      != PackageManager.PERMISSION_GRANTED) {
+                      web.evaluateJavascript(
+                          "showPermissionMessage('SMS okuma izni verilmedi.')", null);
+                      return;
+                  }
+
+                  JSONArray arr = new JSONArray();
+
+                  try (Cursor c = getContentResolver().query(
+                      android.net.Uri.parse("content://sms/inbox"),
+                      new String[]{"address", "body", "date"},
+                      null, null, "date DESC")) {
+
+                      if (c != null) {
+                          while (c.moveToNext() && arr.length() < 300) {
+                              JSONObject o = new JSONObject();
+                              o.put("address", c.getString(0));
+                              o.put("body", c.getString(1));
+                              o.put("date", c.getLong(2));
+                              arr.put(o);
+                          }
+                      }
+                  } catch (Exception ignored) {}
+
+                  web.evaluateJavascript(
+                      "showSms(" + JSONObject.quote(arr.toString()) + ")", null);
               }
 
               void beginRecording() {
                   try {
-                      File folder = new File(getFilesDir(), "recordings");
-                      folder.mkdirs();
+                      File dir = new File(getFilesDir(), "recordings");
+                      dir.mkdirs();
 
-                      recordingFile = new File(
-                          folder,
-                          "ses_" + System.currentTimeMillis() + ".m4a"
-                      );
+                      recordingFile = new File(dir,
+                          "ses_" + System.currentTimeMillis() + ".m4a");
 
                       recorder = new MediaRecorder();
                       recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
@@ -303,84 +514,59 @@ jobs:
                           recorder.release();
                           recorder = null;
                       }
-                      Toast.makeText(
-                          this,
-                          "Mikrofon başlatılamadı",
-                          Toast.LENGTH_SHORT
-                      ).show();
+                      toast("Mikrofon başlatılamadı");
                   }
               }
 
               @Override
               public void onRequestPermissionsResult(
-                  int requestCode,
-                  String[] permissions,
-                  int[] grantResults
-              ) {
-                  super.onRequestPermissionsResult(
-                      requestCode, permissions, grantResults
-                  );
+                  int r, String[] p, int[] g) {
+                  super.onRequestPermissionsResult(r, p, g);
 
-                  if (requestCode == 72 &&
-                      grantResults.length > 0 &&
-                      grantResults[0] ==
-                      android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                      beginRecording();
+                  boolean ok = g.length > 0 &&
+                      g[0] == PackageManager.PERMISSION_GRANTED;
+
+                  if (r == 72 && ok) beginRecording();
+
+                  if (r == CONTACTS_PERMISSION) {
+                      if (ok) sendContacts();
+                      else web.evaluateJavascript(
+                          "showPermissionMessage('Rehber izni verilmedi.')", null);
+                  }
+
+                  if (r == SMS_PERMISSION) {
+                      if (ok) sendSms();
+                      else web.evaluateJavascript(
+                          "showPermissionMessage('SMS izinleri verilmedi.')", null);
                   }
               }
 
               @Override
-              protected void onActivityResult(
-                  int requestCode,
-                  int resultCode,
-                  Intent data
-              ) {
-                  super.onActivityResult(requestCode, resultCode, data);
+              protected void onActivityResult(int r, int result, Intent data) {
+                  super.onActivityResult(r, result, data);
 
-                  if (requestCode == CAMERA_REQUEST &&
-                      resultCode == RESULT_OK && data != null) {
+                  if (r == CAMERA_REQUEST && result == RESULT_OK && data != null) {
                       try {
-                          Bitmap bitmap =
-                              (Bitmap)data.getExtras().get("data");
+                          Bitmap bm = (Bitmap)data.getExtras().get("data");
+                          if (bm == null) return;
 
-                          if (bitmap == null) return;
-
-                          int max = 900;
-                          float scale = Math.min(
-                              1f,
-                              (float)max /
-                              Math.max(bitmap.getWidth(), bitmap.getHeight())
-                          );
+                          float sc = Math.min(1f,
+                              900f / Math.max(bm.getWidth(), bm.getHeight()));
 
                           Bitmap small = Bitmap.createScaledBitmap(
-                              bitmap,
-                              (int)(bitmap.getWidth() * scale),
-                              (int)(bitmap.getHeight() * scale),
-                              true
-                          );
+                              bm, (int)(bm.getWidth() * sc),
+                              (int)(bm.getHeight() * sc), true);
 
-                          ByteArrayOutputStream output =
-                              new ByteArrayOutputStream();
+                          ByteArrayOutputStream out = new ByteArrayOutputStream();
+                          small.compress(Bitmap.CompressFormat.JPEG, 72, out);
 
-                          small.compress(
-                              Bitmap.CompressFormat.JPEG, 70, output
-                          );
-
-                          String encoded = Base64.encodeToString(
-                              output.toByteArray(), Base64.NO_WRAP
-                          );
+                          String b64 = Base64.encodeToString(
+                              out.toByteArray(), Base64.NO_WRAP);
 
                           web.evaluateJavascript(
-                              "window.photoSaved('data:image/jpeg;base64," +
-                              encoded + "')",
-                              null
-                          );
+                              "window.photoSaved('data:image/jpeg;base64," + b64 + "')", null);
                       } catch (Exception e) {
-                          Toast.makeText(
-                              this,
-                              "Fotoğraf kaydedilemedi",
-                              Toast.LENGTH_SHORT
-                          ).show();
+                          toast("Fotoğraf alınamadı");
                       }
                   }
               }
@@ -396,560 +582,426 @@ jobs:
                       try { recorder.stop(); } catch (Exception ignored) {}
                       recorder.release();
                   }
-
                   if (player != null) player.release();
-
                   super.onDestroy();
               }
           }
           EOF
 
           cat > app/src/main/assets/index.html <<'EOF'
-          <!DOCTYPE html>
+          <!doctype html>
           <html lang="tr">
           <head>
-          <meta charset="UTF-8">
+          <meta charset="utf-8">
           <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
           <title>Sekreterim</title>
           <style>
+          :root{--bg:#090909;--panel:#151515;--line:#302b20;--gold:#e9b82e;--muted:#a39d91}
           *{box-sizing:border-box}
-          body{margin:0;background:#090909;color:#f4f0e5;font-family:Arial,sans-serif}
-          header{padding:20px 18px 15px;background:#111;border-bottom:1px solid #302713;position:sticky;top:0;z-index:4}
-          .brand{font-size:27px;font-weight:800;color:#edbd39}
-          .sub{font-size:12px;color:#9b9688;margin-top:5px}
-          .date{font-size:12px;color:#aaa;margin-top:10px}
-          main{padding:17px 15px 100px;max-width:720px;margin:auto}
+          body{margin:0;background:var(--bg);color:#f5f1e8;font-family:Arial,sans-serif}
+          header{position:sticky;top:0;z-index:5;padding:17px 18px;background:#101010;border-bottom:1px solid var(--line)}
+          .brand{font-size:27px;font-weight:800;color:var(--gold)}
+          .sub,.muted{color:var(--muted);font-size:12px}
+          .date{margin-top:9px;color:#d6c28b;font-size:12px}
+          main{max-width:760px;margin:auto;padding:16px 14px 90px}
           h2{font-size:22px;margin:8px 0 15px}
-          h3{font-size:16px;margin:5px 0 12px;color:#edbd39}
-          .hero{background:linear-gradient(135deg,#211b0d,#121212 65%);border:1px solid #55431d;border-radius:18px;padding:19px;margin-bottom:18px}
-          .hero strong{font-size:22px;color:#f2c64d}
-          .hero p{color:#aaa;font-size:13px;line-height:1.5}
-          .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
-          .tile{background:#151515;border:1px solid #292929;border-radius:15px;padding:15px 12px;min-height:94px;text-align:left;color:#f4f0e5}
-          .tile b{display:block;color:#edbd39;font-size:15px;margin:8px 0 4px}
-          .tile small{color:#96918a;font-size:11px}
-          .ico{font-size:22px}
-          .panel{background:#141414;border:1px solid #302b20;border-radius:15px;padding:15px;margin:12px 0}
-          input,textarea,select{width:100%;background:#090909;border:1px solid #39352d;border-radius:10px;padding:13px;color:white;margin:6px 0 11px;font-size:14px}
-          textarea{min-height:110px;resize:vertical}
-          label{font-size:12px;color:#c9b77d}
-          button{border:0;border-radius:10px;background:#e9b82e;color:#17130a;font-weight:700;padding:12px 15px;font-size:13px}
-          button.secondary{background:#29251a;color:#edc44e;border:1px solid #57451d}
-          button.danger{background:#402020;color:#ffb5a9}
+          h3{font-size:15px;color:var(--gold)}
+          .hero{padding:19px;border:1px solid #59451c;border-radius:17px;background:linear-gradient(135deg,#30240b,#15130e 70%);margin-bottom:15px}
+          .hero strong{font-size:21px;color:#f2c64d}
+          .stats,.grid{display:grid;gap:9px}
+          .stats{grid-template-columns:repeat(3,1fr);margin-top:15px}
+          .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+          .stat,.tile,.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+          .stat b{display:block;color:var(--gold);font-size:18px}
+          .stat small,.tile small{font-size:10px;color:var(--muted)}
+          .tile{text-align:left;color:#eee;min-height:91px}
+          .tile b{display:block;color:var(--gold);margin:8px 0 4px}
+          .ico{font-size:21px}
+          button{border:1px solid #59451c;background:#211b0e;color:#f5d477;padding:11px 13px;border-radius:10px;font-weight:600}
+          input,textarea,select{width:100%;background:#101010;color:#f4f0e7;border:1px solid #39342a;border-radius:10px;padding:12px;margin:5px 0 10px;font-size:14px}
+          textarea{min-height:90px;resize:vertical}
+          .actions{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 13px}
+          .item{padding:12px 2px;border-bottom:1px solid #29251d;overflow-wrap:anywhere}
+          .item b{color:#e9c65f}
+          .item small{display:block;color:var(--muted);margin-top:5px}
+          .hidden{display:none!important}
           .wide{width:100%}
-          .item{background:#1b1b1b;border:1px solid #303030;border-radius:12px;padding:13px;margin:9px 0;overflow-wrap:anywhere}
-          .item strong{color:#f0c64b}
-          .muted{font-size:12px;color:#999;margin-top:6px;white-space:pre-wrap}
-          .actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
-          .nav{position:fixed;bottom:0;left:0;right:0;background:#111;border-top:1px solid #40331a;display:flex;justify-content:space-around;padding:10px 3px calc(10px + env(safe-area-inset-bottom));z-index:5}
-          .nav button{background:transparent;color:#aaa;padding:7px 4px;font-size:10px;min-width:52px}
-          .nav button.active{color:#f0c443}
-          .empty{color:#777;text-align:center;padding:22px;font-size:13px}
-          .gold{color:#edbd39}
-          .big{font-size:25px;font-weight:bold;color:#edbd39}
-          .calc{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-          .calc button{height:52px;font-size:18px;background:#222;color:#f4d36c}
-          .calc button.op{background:#483816}
-          .calc input{grid-column:1/-1;height:58px;text-align:right;font-size:25px}
-          img.photo{max-width:100%;border-radius:10px;margin-top:8px}
+          .navhint{color:#827b6c;font-size:11px;text-align:center;margin:22px 0}
           </style>
           </head>
           <body>
           <header>
-            <div class="brand">Sekreterim</div>
-            <div class="sub">Günlük hayatın düzenli yardımcısı</div>
-            <div class="date" id="today"></div>
+              <div class="brand">Sekreterim</div>
+              <div class="sub">Günlük yaşam ve iş asistanınız</div>
+              <div class="date" id="today"></div>
           </header>
 
-          <main id="app"></main>
+          <main>
+          <section id="home">
+              <div class="hero">
+                  <strong>Kontrol paneli</strong>
+                  <p>Günlük planlarınız, notlarınız ve kayıtlarınız tek yerde.</p>
+                  <div class="stats">
+                      <div class="stat"><b id="taskCount">0</b><small>Görev</small></div>
+                      <div class="stat"><b id="noteCount">0</b><small>Not</small></div>
+                      <div class="stat"><b id="remCount">0</b><small>Hatırlatıcı</small></div>
+                  </div>
+              </div>
+              <div class="grid" id="tiles"></div>
+              <div class="card" style="margin-top:13px">
+                  <h3>Yaklaşan işler</h3>
+                  <div id="upcoming" class="muted">Henüz kayıt yok.</div>
+              </div>
+          </section>
 
-          <nav class="nav">
-            <button data-page="home" class="active">⌂<br>Ana sayfa</button>
-            <button data-page="notes">▤<br>Notlar</button>
-            <button data-page="agenda">▦<br>Ajanda</button>
-            <button data-page="money">₺<br>Para</button>
-            <button data-page="more">•••<br>Diğer</button>
-          </nav>
+          <section id="page" class="hidden">
+              <div class="actions"><button onclick="goHome()">← Ana sayfa</button></div>
+              <h2 id="pageTitle"></h2>
+              <div id="pageBody"></div>
+          </section>
+          <div class="navhint">Made in Kerim Erdoğan</div>
+          </main>
 
           <script>
-          const $=id=>document.getElementById(id);
-          const read=k=>{try{return JSON.parse(localStorage.getItem('sek_'+k)||'[]')}catch(e){return []}};
-          const save=(k,v)=>localStorage.setItem('sek_'+k,JSON.stringify(v));
-          let page='home',calcValue='',pendingPhoto='';
-          const dateNow=()=>new Date().toLocaleDateString('tr-TR');
+          const sections=[
+            ['agenda','🗓️','Ajanda','Görev ve toplantılar'],
+            ['notes','📝','Notlar','Notlarını kaydet'],
+            ['diary','📔','Günlük','Günlük kayıtların'],
+            ['money','💰','Gelir / Gider','Finans takibi'],
+            ['debts','🤝','Borç / Alacak','Alacak ve borçlar'],
+            ['bills','🧾','Faturalar','Ödeme tarihleri'],
+            ['health','🩺','Sağlık günlüğü','Sağlık notları'],
+            ['meds','💊','İlaç takibi','İlaç ve kullanım notları'],
+            ['reminders','⏰','Hatırlatıcılar','Tarih ve saatli uyarılar'],
+            ['work','💼','İşlerim','İş ve toplantı kayıtları'],
+            ['customers','👥','Müşteriler','Müşteri kartları'],
+            ['contacts','📇','Rehber','Telefon kişileri'],
+            ['sms','✉️','SMS kutusu','Gelen normal SMS'],
+            ['recorder','🎙️','Ses kaydı','Ses kaydet ve dinle'],
+            ['camera','📷','Fotoğraf notu','Kameradan not ekle'],
+            ['calculator','🧮','Hesap makinesi','Matematik işlemleri'],
+            ['backup','📦','Yedekleme','JSON yedeği al / geri yükle'],
+            ['settings','⚙️','Ayarlar','Şifre ve uygulama ayarları'],
+            ['about','ℹ️','Hakkında','Uygulama bilgisi']
+          ];
 
-          $('today').textContent=new Date().toLocaleDateString('tr-TR',{
-            weekday:'long',day:'numeric',month:'long',year:'numeric'
+          const keys=['agenda','notes','diary','money','debts','bills','health','meds','reminders','work','customers','audio','photos'];
+          const db={};
+          keys.forEach(k=>{
+              try{db[k]=JSON.parse(localStorage.getItem('sek_'+k)||'[]')}
+              catch(e){db[k]=[]}
           });
 
-          function esc(s){
-            return String(s??'').replace(/[&<>"']/g,c=>({
-              '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-            }[c]));
-          }
+          const save=k=>localStorage.setItem('sek_'+k,JSON.stringify(db[k]));
+          const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const fmt=t=>t?new Date(Number(t)).toLocaleString('tr-TR'):'';
 
-          function addItem(key,obj){
-            let a=read(key);
-            a.unshift({...obj,id:Date.now(),created:new Date().toLocaleString('tr-TR')});
-            save(key,a);
-            render();
-          }
+          document.getElementById('today').textContent=
+              new Date().toLocaleDateString('tr-TR',{
+                  weekday:'long',year:'numeric',month:'long',day:'numeric'
+              });
 
-          function removeItem(key,id){
-            save(key,read(key).filter(x=>x.id!==id));
-            render();
-          }
+          function renderHome(){
+              document.getElementById('tiles').innerHTML=sections.map(s=>
+                  `<button class="tile" onclick="openPage('${s[0]}')">
+                      <span class="ico">${s[1]}</span>
+                      <b>${s[2]}</b><small>${s[3]}</small>
+                  </button>`
+              ).join('');
 
-          function toggleDone(key,id){
-            let a=read(key);
-            let x=a.find(v=>v.id===id);
-            if(x)x.done=!x.done;
-            save(key,a);
-            render();
-          }
+              document.getElementById('taskCount').textContent=db.agenda.length+db.work.length;
+              document.getElementById('noteCount').textContent=db.notes.length;
+              document.getElementById('remCount').textContent=db.reminders.length;
 
-          function list(key,empty='Henüz kayıt yok.'){
-            let a=read(key);
-            if(!a.length)return `<div class="empty">${empty}</div>`;
+              let all=[...db.agenda,...db.reminders,...db.bills]
+                  .filter(x=>x.when&&Number(x.when)>=Date.now())
+                  .sort((a,b)=>a.when-b.when).slice(0,5);
 
-            return a.map(x=>`
-              <div class="item">
-                <strong>${esc(x.title||x.name||'Kayıt')}</strong>
-                <div class="muted">${esc(x.body||x.detail||'')}</div>
-                ${x.amount!==undefined?`<div class="gold">${esc(x.amount)} ₺</div>`:''}
-                ${x.date?`<div class="muted">Tarih: ${esc(x.date)}</div>`:''}
-                ${x.photo?`<img class="photo" src="${x.photo}">`:''}
-                <div class="muted">${esc(x.created||'')}</div>
-                <div class="actions">
-                  ${x.done!==undefined?`<button class="secondary" onclick="toggleDone('${key}',${x.id})">${x.done?'Tamamlandı':'Tamamla'}</button>`:''}
-                  ${key==='audio'?`<button class="secondary" onclick="playAudio('${esc(x.title)}')">▶ Dinle</button>`:''}
-                  <button class="danger" onclick="removeItem('${key}',${x.id})">Sil</button>
-                </div>
-              </div>
-            `).join('');
-          }
-
-          function field(label,id,type='text',placeholder=''){
-            return `<label>${label}</label><input id="${id}" type="${type}" placeholder="${placeholder}">`;
-          }
-
-          function area(label,id,placeholder=''){
-            return `<label>${label}</label><textarea id="${id}" placeholder="${placeholder}"></textarea>`;
-          }
-
-          function val(id){return $(id).value.trim()}
-
-          function form(title,fields,button,action){
-            return `<div class="panel"><h3>${title}</h3>${fields}<button class="wide" onclick="${action}">${button}</button></div>`;
-          }
-
-          function tile(icon,title,desc,target){
-            return `<button class="tile" onclick="go('${target}')"><span class="ico">${icon}</span><b>${title}</b><small>${desc}</small></button>`;
-          }
-
-          function home(){
-            let tasks=read('tasks'),notes=read('notes'),bills=read('bills');
-            return `
-              <div class="hero">
-                <strong>Merhaba!</strong>
-                <p>Bugününü planla, kayıtlarını düzenle ve önemli bilgilerini tek yerde tut.</p>
-                <div class="date">Bekleyen görev: ${tasks.filter(x=>!x.done).length} · Not: ${notes.length} · Ödenmemiş fatura: ${bills.filter(x=>!x.done).length}</div>
-              </div>
-              <h2>Hızlı erişim</h2>
-              <div class="grid">
-                ${tile('📝','Notlar','Yaz ve sakla','notes')}
-                ${tile('📅','Ajanda','Plan ve görevler','agenda')}
-                ${tile('🧮','Hesap makinesi','Matematik işlemleri','calculator')}
-                ${tile('🎙️','Ses kayıtları','Kaydet ve dinle','recorder')}
-                ${tile('📷','Kamerayla not','Fotoğraf çek','camera')}
-                ${tile('❤️','Sağlık','Sağlık günlüğün','health')}
-                ${tile('💊','İlaç takibi','İlaç kayıtların','meds')}
-                ${tile('🧾','Faturalar','Ödeme tarihleri','bills')}
-                ${tile('💰','Para yönetimi','Gelir ve gider','money')}
-                ${tile('📖','Kişisel günlük','Günlük yazıların','diary')}
-              </div>
-              <div class="panel"><h3>Son notların</h3>${list('notes','Henüz not eklemedin.')}</div>
-            `;
-          }
-
-          function notes(){
-            return `<h2>Not defterim</h2>
-              ${form('Yeni not',
-                field('Başlık','ntitle')+
-                field('Kategori','ncat','text','İş, kişisel, alışveriş...')+
-                area('Notun','nbody','Buraya notunu yaz...'),
-                'NOTU KAYDET','addNote()')}
-              <h3>Kayıtlı notlar</h3>${list('notes','Notların burada görünecek.')}`;
-          }
-
-          function addNote(){
-            if(!val('ntitle')&&!val('nbody'))return;
-            addItem('notes',{
-              title:val('ntitle')||'Başlıksız not',
-              body:val('nbody'),
-              detail:'Kategori: '+val('ncat')
-            });
-          }
-
-          function agenda(){
-            return `<h2>Ajandam</h2>
-              ${form('Yeni görev',
-                field('Görev adı','atitle')+
-                field('Tarih','adate','date')+
-                field('Saat','atime','time')+
-                area('Açıklama','abody'),
-                'GÖREV EKLE','addTask()')}
-              <h3>Görev listem</h3>${list('tasks','Henüz görev eklenmedi.')}`;
-          }
-
-          function addTask(){
-            if(!val('atitle'))return;
-            addItem('tasks',{
-              title:val('atitle'),
-              date:val('adate'),
-              body:(val('atime')?'Saat: '+val('atime')+' · ':'')+val('abody'),
-              done:false
-            });
-          }
-
-          function money(){
-            let a=read('money');
-            let income=a.filter(x=>x.kind==='Gelir').reduce((s,x)=>s+Number(x.amount),0);
-            let expense=a.filter(x=>x.kind==='Gider').reduce((s,x)=>s+Number(x.amount),0);
-
-            return `<h2>Para yönetimi</h2>
-              <div class="grid">
-                <div class="panel"><small>Toplam gelir</small><div class="big">${income.toFixed(2)} ₺</div></div>
-                <div class="panel"><small>Toplam gider</small><div class="big">${expense.toFixed(2)} ₺</div></div>
-              </div>
-              ${form('Yeni işlem',
-                `<label>İşlem türü</label>
-                 <select id="mkind">
-                   <option>Gelir</option><option>Gider</option>
-                   <option>Alacak</option><option>Borç</option>
-                 </select>`+
-                field('Açıklama','mtitle')+
-                field('Tutar (₺)','mamount','number')+
-                field('Tarih','mdate','date'),
-                'İŞLEMİ KAYDET','addMoney()')}
-              <h3>İşlem geçmişi</h3>${list('money')}`;
-          }
-
-          function addMoney(){
-            if(!val('mtitle')||!val('mamount'))return;
-            addItem('money',{
-              title:val('mtitle'),
-              kind:val('mkind'),
-              amount:val('mamount'),
-              date:val('mdate'),
-              body:val('mkind')
-            });
-          }
-
-          function bills(){
-            return `<h2>Fatura takibi</h2>
-              ${form('Fatura ekle',
-                field('Fatura adı','btitle','text','Elektrik, su, internet...')+
-                field('Tutar (₺)','bamount','number')+
-                field('Son ödeme tarihi','bdate','date'),
-                'FATURA EKLE','addBill()')}
-              <h3>Faturalarım</h3>${list('bills','Fatura kaydı yok.')}`;
-          }
-
-          function addBill(){
-            if(!val('btitle')||!val('bamount'))return;
-            addItem('bills',{
-              title:val('btitle'),
-              amount:val('bamount'),
-              date:val('bdate'),
-              done:false,
-              body:'Ödeme takibi'
-            });
-          }
-
-          function health(){
-            return `<h2>Sağlık günlüğü</h2>
-              ${form('Sağlık kaydı',
-                field('Kayıt başlığı','htitle','text','Örn. günlük sağlık notu')+
-                field('Tarih','hdate','date')+
-                area('Belirti, gözlem veya not','hbody'),
-                'KAYDI SAKLA','addHealth()')}
-              <h3>Sağlık geçmişim</h3>${list('health','Henüz sağlık kaydı yok.')}`;
-          }
-
-          function addHealth(){
-            if(!val('htitle')&&!val('hbody'))return;
-            addItem('health',{
-              title:val('htitle')||'Sağlık notu',
-              date:val('hdate'),
-              body:val('hbody')
-            });
-          }
-
-          function meds(){
-            return `<h2>İlaç takibi</h2>
-              ${form('İlaç kaydı',
-                field('İlaç adı','pname')+
-                field('Doktorun belirttiği kullanım','pdose')+
-                field('Başlangıç tarihi','pdate','date')+
-                area('Not','pbody'),
-                'İLAÇ KAYDET','addMed()')}
-              <h3>İlaç listem</h3>${list('meds','İlaç kaydı yok.')}`;
-          }
-
-          function addMed(){
-            if(!val('pname'))return;
-            addItem('meds',{
-              title:val('pname'),
-              date:val('pdate'),
-              body:val('pdose')+' '+val('pbody')
-            });
-          }
-
-          function diary(){
-            return `<h2>Kişisel günlüğüm</h2>
-              ${form('Bugünün günlüğü',
-                field('Başlık','dtitle')+
-                area('Bugün neler oldu?','dbody','Düşüncelerini buraya yaz...'),
-                'GÜNLÜĞÜ KAYDET','addDiary()')}
-              <h3>Geçmiş kayıtlar</h3>${list('diary')}`;
-          }
-
-          function addDiary(){
-            if(!val('dtitle')&&!val('dbody'))return;
-            addItem('diary',{
-              title:val('dtitle')||'Günlük',
-              body:val('dbody'),
-              date:dateNow()
-            });
-          }
-
-          function recorder(){
-            return `<h2>Ses kayıt cihazı</h2>
-              <div class="panel">
-                <p class="muted">Ses kayıtları telefonun uygulama alanında saklanır.</p>
-                <div id="recstatus" class="gold">Kayıt hazır</div>
-                <div class="actions">
-                  <button onclick="startRec()">● KAYDI BAŞLAT</button>
-                  <button class="secondary" onclick="stopRec()">■ DURDUR VE SAKLA</button>
-                </div>
-              </div>
-              <h3>Ses kayıtlarım</h3>${list('audio','Henüz ses kaydı yok.')}`;
-          }
-
-          function startRec(){
-            if(window.Native)Native.startRecording();
-          }
-
-          function stopRec(){
-            if(window.Native)Native.stopRecording();
-          }
-
-          function playAudio(name){
-            if(window.Native)Native.playRecording(name);
-          }
-
-          window.audioStarted=()=>{
-            if($('recstatus'))$('recstatus').textContent='● Kayıt yapılıyor...';
-          };
-
-          window.audioSaved=name=>{
-            addItem('audio',{title:name,body:'Ses kaydı'});
-          };
-
-          function camera(){
-            return `<h2>Kamerayla not</h2>
-              <div class="panel">
-                <p class="muted">Fotoğraf çek, başlık ve açıklamayla birlikte notlarına ekle.</p>
-                <button class="wide" onclick="takePhoto()">📷 KAMERAYI AÇ</button>
-                <div id="photopreview"></div>
-                ${field('Fotoğraf başlığı','cTitle')}
-                ${area('Açıklama','cBody','Fotoğraf hakkında not...')}
-                <button class="wide" onclick="savePhoto()">FOTOĞRAFLI NOTU KAYDET</button>
-              </div>
-              <h3>Fotoğraflı notlar</h3>${list('photos')}`;
-          }
-
-          function takePhoto(){
-            if(window.Native)Native.takePhoto();
-          }
-
-          window.photoSaved=data=>{
-            pendingPhoto=data;
-            if($('photopreview')){
-              $('photopreview').innerHTML='<img class="photo" src="'+data+'">';
-            }
-          };
-
-          function savePhoto(){
-            if(!pendingPhoto){
-              alert('Önce fotoğraf çek.');
-              return;
-            }
-            addItem('photos',{
-              title:val('cTitle')||'Fotoğraflı not',
-              body:val('cBody'),
-              photo:pendingPhoto
-            });
-            pendingPhoto='';
-          }
-
-          function calculator(){
-            return `<h2>Hesap makinesi</h2>
-              <div class="panel">
-                <div class="calc">
-                  <input id="calcDisplay" value="${esc(calcValue)}" readonly>
-                  <button onclick="calcAdd('7')">7</button>
-                  <button onclick="calcAdd('8')">8</button>
-                  <button onclick="calcAdd('9')">9</button>
-                  <button class="op" onclick="calcAdd('/')">÷</button>
-                  <button onclick="calcAdd('4')">4</button>
-                  <button onclick="calcAdd('5')">5</button>
-                  <button onclick="calcAdd('6')">6</button>
-                  <button class="op" onclick="calcAdd('*')">×</button>
-                  <button onclick="calcAdd('1')">1</button>
-                  <button onclick="calcAdd('2')">2</button>
-                  <button onclick="calcAdd('3')">3</button>
-                  <button class="op" onclick="calcAdd('-')">−</button>
-                  <button onclick="calcAdd('0')">0</button>
-                  <button onclick="calcAdd('.')">.</button>
-                  <button class="op" onclick="calcAdd('(')">(</button>
-                  <button class="op" onclick="calcAdd('+')">+</button>
-                  <button class="op" onclick="calcAdd(')')">)</button>
-                  <button class="op" onclick="calcAdd('%')">%</button>
-                  <button class="op" onclick="calcClear()">C</button>
-                  <button onclick="calcBack()">⌫</button>
-                  <button style="grid-column:span 4" onclick="calcRun()">= HESAPLA</button>
-                </div>
-              </div>`;
-          }
-
-          function calcAdd(v){
-            calcValue+=v;
-            $('calcDisplay').value=calcValue;
-          }
-
-          function calcClear(){
-            calcValue='';
-            $('calcDisplay').value='';
-          }
-
-          function calcBack(){
-            calcValue=calcValue.slice(0,-1);
-            $('calcDisplay').value=calcValue;
-          }
-
-          function calcRun(){
-            try{
-              if(!/^[0-9+\-*/().% ]+$/.test(calcValue))throw 0;
-              let result=Function('"use strict";return ('+calcValue+')')();
-              if(!Number.isFinite(result))throw 0;
-              calcValue=String(result);
-              $('calcDisplay').value=calcValue;
-            }catch(e){
-              $('calcDisplay').value='Hatalı işlem';
-              calcValue='';
-            }
-          }
-
-          function more(){
-            return `<h2>Diğer araçlar</h2>
-              <div class="grid">
-                ${tile('❤️','Sağlık','Sağlık günlüğü','health')}
-                ${tile('💊','İlaçlar','İlaç kayıtları','meds')}
-                ${tile('🧾','Faturalar','Ödeme takibi','bills')}
-                ${tile('🎙️','Ses kayıtları','Kayıt cihazı','recorder')}
-                ${tile('📷','Kamerayla not','Fotoğraf ekle','camera')}
-                ${tile('📖','Günlük','Kişisel kayıtlar','diary')}
-                ${tile('🧮','Hesap makinesi','İşlem yap','calculator')}
-              </div>
-              <div class="panel">
-                <h3>Verilerim</h3>
-                <p class="muted">Kayıtların bu telefonda tutulur. Uygulama kaldırılırsa kayıtlar silinebilir. Önemli kayıtlarını yedekle.</p>
-                <button class="secondary" onclick="exportData()">YEDEK DOSYASI OLUŞTUR</button>
-                <label>Yedek dosyasını geri yükle</label>
-                <input type="file" accept="application/json" onchange="importData(event)">
-              </div>`;
-          }
-
-          function exportData(){
-            let obj={};
-            let keys=['notes','tasks','money','bills','health','meds','diary','audio','photos'];
-            keys.forEach(k=>obj[k]=read(k));
-
-            let blob=new Blob([JSON.stringify(obj,null,2)],{
-              type:'application/json'
-            });
-
-            let a=document.createElement('a');
-            a.href=URL.createObjectURL(blob);
-            a.download='sekreterim-yedek.json';
-            a.click();
-            URL.revokeObjectURL(a.href);
-          }
-
-          function importData(event){
-            let file=event.target.files[0];
-            if(!file)return;
-
-            let reader=new FileReader();
-            reader.onload=()=>{
-              try{
-                let obj=JSON.parse(reader.result);
-                Object.keys(obj).forEach(k=>{
-                  if(Array.isArray(obj[k]))save(k,obj[k]);
-                });
-                render();
-                alert('Yedek geri yüklendi.');
-              }catch(e){
-                alert('Yedek dosyası okunamadı.');
-              }
-            };
-            reader.readAsText(file);
-          }
-
-          function go(p){
-            page=p;
-            render();
-            window.scrollTo(0,0);
+              document.getElementById('upcoming').innerHTML=all.length
+                  ?all.map(x=>`<div class="item"><b>${esc(x.title)}</b><small>${fmt(x.when)}</small></div>`).join('')
+                  :'Yaklaşan kayıt yok.';
           }
 
           function goHome(){
-            go('home');
+              document.getElementById('home').classList.remove('hidden');
+              document.getElementById('page').classList.add('hidden');
+              renderHome();
           }
 
-          function render(){
-            let pages={
-              home,notes,agenda,money,bills,health,meds,
-              diary,recorder,camera,calculator,more
-            };
+          function openPage(k){
+              document.getElementById('home').classList.add('hidden');
+              document.getElementById('page').classList.remove('hidden');
+              let s=sections.find(x=>x[0]===k);
+              document.getElementById('pageTitle').textContent=s?s[2]:k;
+              const body=document.getElementById('pageBody');
 
-            $('app').innerHTML=(pages[page]||home)();
+              if(k==='contacts'||k==='sms'){
+                  body.innerHTML=`
+                      <div class="actions">
+                          <button onclick="${k==='contacts'?'loadContacts()':'loadSms()'}">İzin ver / Yenile</button>
+                      </div>
+                      <div id="remoteList" class="card">Görüntülemek için izin verin.</div>`;
+                  return;
+              }
 
-            document.querySelectorAll('.nav button').forEach(b=>{
-              b.classList.toggle('active',b.dataset.page===page);
-            });
+              if(k==='calculator'){
+                  body.innerHTML=`
+                      <input id="calc" placeholder="Örn. (125+75)*2">
+                      <button onclick="calculate()">Hesapla</button>
+                      <div id="calcResult" class="item"></div>`;
+                  return;
+              }
+
+              if(k==='backup'){
+                  body.innerHTML=`
+                      <div class="card">
+                          <p>Yedeğiniz cihazda JSON dosyası olarak hazırlanır.</p>
+                          <button onclick="exportBackup()">Yedek indir</button>
+                          <p>Yedeği geri yükle</p>
+                          <input type="file" accept="application/json" onchange="importBackup(event)">
+                      </div>`;
+                  return;
+              }
+
+              if(k==='settings'){
+                  body.innerHTML=`
+                      <div class="card">
+                          <h3>Uygulama şifresi</h3>
+                          <p class="muted">Bu özellik ekran kilididir; veriler şifrelenmez.</p>
+                          <input id="newPin" type="password" placeholder="Yeni şifre">
+                          <div class="actions">
+                              <button onclick="setPin()">Şifreyi ayarla</button>
+                              <button onclick="removePin()">Şifreyi kaldır</button>
+                          </div>
+                      </div>`;
+                  return;
+              }
+
+              if(k==='about'){
+                  body.innerHTML='<div class="card"><h3>Sekreterim 3.0</h3><p>Kişisel ve iş asistanı.</p><p>Made in Kerim Erdoğan</p></div>';
+                  return;
+              }
+
+              if(k==='recorder'){
+                  body.innerHTML=`
+                      <div class="card">
+                          <button onclick="Native.startRecording()">● Kaydı başlat</button>
+                          <button onclick="Native.stopRecording()">■ Durdur</button>
+                          <div id="recordState" class="item">Kayıt hazır.</div>
+                          <div id="recordList">${listItems('audio')}</div>
+                      </div>`;
+                  return;
+              }
+
+              if(k==='camera'){
+                  body.innerHTML=`
+                      <div class="card">
+                          <button onclick="Native.takePhoto()">Fotoğraf çek</button>
+                          <input id="photoCaption" placeholder="Fotoğraf notu">
+                          <div id="photoList">${listItems('photos')}</div>
+                      </div>`;
+                  return;
+              }
+
+              body.innerHTML=formFor(k)+
+                  `<div id="records" class="card" style="margin-top:12px">${listItems(k)}</div>`;
           }
 
-          document.querySelectorAll('.nav button').forEach(b=>{
-            b.addEventListener('click',()=>go(b.dataset.page));
-          });
+          function formFor(k){
+              let date=['agenda','reminders','bills','work'].includes(k)
+                  ?'<label>Tarih / saat</label><input id="when" type="datetime-local">':'';
 
-          render();
+              let amount=['money','debts','bills'].includes(k)
+                  ?'<input id="amount" type="number" step="0.01" placeholder="Tutar">':'';
+
+              let type=k==='money'
+                  ?'<select id="kind"><option>Gelir</option><option>Gider</option></select>'
+                  :k==='debts'
+                  ?'<select id="kind"><option>Borç</option><option>Alacak</option></select>':'';
+
+              return `<div class="card">
+                  <input id="title" placeholder="${k==='customers'?'Kişi / firma adı':'Başlık'}">
+                  ${date}${amount}${type}
+                  <textarea id="detail" placeholder="Açıklama / ayrıntı"></textarea>
+                  <button onclick="addRecord('${k}')">Kaydet</button>
+              </div>`;
+          }
+
+          function listItems(k){
+              return (db[k]||[]).slice().reverse().map((x,i)=>
+                  `<div class="item">
+                      <b>${esc(x.title)}</b>
+                      ${x.amount!==undefined?` · ${esc(x.amount)} TL`:''}
+                      ${x.kind?` · ${esc(x.kind)}`:''}
+                      <div>${esc(x.detail||'')}</div>
+                      <small>${x.when?fmt(x.when):esc(x.date||'')}</small>
+                      <button onclick="deleteRecord('${k}',${db[k].length-1-i})">Sil</button>
+                  </div>`
+              ).join('')||'<p class="muted">Henüz kayıt yok.</p>';
+          }
+
+          function addRecord(k){
+              let title=document.getElementById('title')?.value.trim();
+              if(!title){alert('Başlık girin.');return}
+
+              let when=document.getElementById('when')?.value;
+              let x={
+                  title,
+                  detail:document.getElementById('detail')?.value||'',
+                  date:new Date().toISOString()
+              };
+
+              if(when)x.when=new Date(when).getTime();
+              let amount=document.getElementById('amount');
+              if(amount)x.amount=amount.value;
+              let kind=document.getElementById('kind');
+              if(kind)x.kind=kind.value;
+
+              db[k].push(x);
+              save(k);
+
+              if(k==='reminders'&&x.when&&window.Native)
+                  Native.scheduleReminder(x.title,x.when,String(Date.now()));
+
+              document.getElementById('records').innerHTML=listItems(k);
+              renderHome();
+          }
+
+          function deleteRecord(k,i){
+              db[k].splice(i,1);
+              save(k);
+              document.getElementById('records').innerHTML=listItems(k);
+              renderHome();
+          }
+
+          function calculate(){
+              try{
+                  let v=document.getElementById('calc').value;
+                  if(!/^[0-9+*/().% -]+$/.test(v))throw 0;
+                  let n=Function('"use strict";return ('+v+')')();
+                  if(!Number.isFinite(n))throw 0;
+                  document.getElementById('calcResult').textContent='Sonuç: '+n;
+              }catch(e){
+                  document.getElementById('calcResult').textContent='Geçerli bir işlem girin.';
+              }
+          }
+
+          function loadContacts(){Native.requestContacts()}
+          function loadSms(){Native.requestSms()}
+
+          function showContacts(raw){
+              let a=JSON.parse(raw);
+              document.getElementById('remoteList').innerHTML=a.length
+                  ?a.map(x=>`<div class="item"><b>${esc(x.name||'İsimsiz')}</b><small>${esc(x.number)}</small></div>`).join('')
+                  :'Rehberde kişi bulunamadı.';
+          }
+
+          function showSms(raw){
+              let a=JSON.parse(raw);
+              document.getElementById('remoteList').innerHTML=a.length
+                  ?a.map(x=>`<div class="item"><b>${esc(x.address)}</b><div>${esc(x.body)}</div><small>${fmt(x.date)}</small></div>`).join('')
+                  :'Gelen SMS bulunamadı.';
+          }
+
+          function showPermissionMessage(t){
+              document.getElementById('remoteList').textContent=t;
+          }
+
+          window.audioStarted=()=>{
+              document.getElementById('recordState').textContent='Kayıt yapılıyor…';
+          };
+
+          window.audioSaved=n=>{
+              db.audio.push({title:n,detail:'Ses kaydı'});
+              save('audio');
+              document.getElementById('recordState').textContent='Kaydedildi: '+n;
+              document.getElementById('recordList').innerHTML=listItems('audio');
+          };
+
+          window.photoSaved=data=>{
+              db.photos.push({
+                  title:document.getElementById('photoCaption').value||'Fotoğraf notu',
+                  detail:data
+              });
+              save('photos');
+              document.getElementById('photoList').innerHTML=listItems('photos');
+          };
+
+          function exportBackup(){
+              let blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});
+              let a=document.createElement('a');
+              a.href=URL.createObjectURL(blob);
+              a.download='sekreterim-yedek.json';
+              a.click();
+              URL.revokeObjectURL(a.href);
+          }
+
+          function importBackup(e){
+              let f=e.target.files[0];
+              if(!f)return;
+              let r=new FileReader();
+              r.onload=()=>{
+                  try{
+                      let d=JSON.parse(r.result);
+                      keys.forEach(k=>{
+                          if(Array.isArray(d[k])){
+                              db[k]=d[k];
+                              save(k);
+                          }
+                      });
+                      alert('Yedek geri yüklendi.');
+                      goHome();
+                  }catch(x){
+                      alert('Yedek dosyası okunamadı.');
+                  }
+              };
+              r.readAsText(f);
+          }
+
+          async function digest(s){
+              let b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+              return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+          }
+
+          async function setPin(){
+              let p=document.getElementById('newPin').value;
+              if(p.length<4){alert('En az 4 karakter girin.');return}
+              localStorage.setItem('sek_pin',await digest(p));
+              alert('Şifre ayarlandı.');
+          }
+
+          async function removePin(){
+              let p=prompt('Mevcut şifreyi girin:');
+              if(p===null)return;
+              if(await digest(p)===localStorage.getItem('sek_pin')){
+                  localStorage.removeItem('sek_pin');
+                  alert('Şifre kaldırıldı.');
+              }else alert('Şifre yanlış.');
+          }
+
+          async function checkPin(){
+              let h=localStorage.getItem('sek_pin');
+              if(!h)return;
+              let p=prompt('Sekreterim şifresi:');
+              if(p===null||await digest(p)!==h){
+                  document.body.innerHTML=
+                      '<div style="padding:40px;color:#e9b82e">Erişim için doğru şifre gerekli.</div>';
+              }
+          }
+
+          renderHome();
+          checkPin();
           </script>
           </body>
           </html>
           EOF
 
       - name: APK oluştur
-        run: gradle --no-daemon --stacktrace assembleDebug
-
-      - name: APK dosyasını kontrol et
-        run: test -f app/build/outputs/apk/debug/app-debug.apk
+        run: gradle --no-daemon assembleDebug
 
       - name: APK dosyasını yükle
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
-          name: Sekreterim-APK
+          name: Sekreterim-Pro-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
