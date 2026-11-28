@@ -1,0 +1,402 @@
+
+name: Sekreterim Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/sekreterim.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Android projesini hazırla
+        shell: bash
+        run: |
+          mkdir -p app/src/main/java/com/sekreterim/app
+          mkdir -p app/src/main/assets
+          mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/values
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "Sekreterim"
+          include(":app")
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.sekreterim.app'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.sekreterim.app'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+              <application
+                  android:theme="@style/AppTheme"
+                  android:label="Sekreterim"
+                  android:icon="@drawable/ic_sekreterim"
+                  android:usesCleartextTraffic="false">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <resources>
+              <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+                  <item name="android:fontFamily">sans</item>
+                  <item name="android:colorAccent">#E9B82E</item>
+                  <item name="android:statusBarColor">#090909</item>
+                  <item name="android:navigationBarColor">#090909</item>
+                  <item name="android:windowLightStatusBar">false</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/drawable/ic_sekreterim.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#080808"
+                  android:pathData="M0,0h108v108h-108z"/>
+              <path android:fillColor="#E9B82E"
+                  android:pathData="M29,18h50a5,5 0,0 1,5 5v62a5,5 0,0 1,-5 5h-50a5,5 0,0 1,-5 -5v-62a5,5 0,0 1,5 -5z"/>
+              <path android:fillColor="#080808"
+                  android:pathData="M34,28h40v51h-40z"/>
+              <path android:fillColor="#E9B82E"
+                  android:pathData="M39,39l4,4 7,-8 3,3 -10,11 -7,-7z M57,40h12v3h-12z M39,54l4,4 7,-8 3,3 -10,11 -7,-7z M57,55h12v3h-12z M39,69l4,4 7,-8 3,3 -10,11 -7,-7z M57,70h12v3h-12z"/>
+              <path android:fillColor="#E9B82E"
+                  android:pathData="M30,12h4v12h-4z M48,12h4v12h-4z M66,12h4v12h-4z"/>
+          </vector>
+          EOF
+
+          cat > app/src/main/java/com/sekreterim/app/MainActivity.java <<'EOF'
+          package com.sekreterim.app;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import android.webkit.WebSettings;
+          import android.webkit.JavascriptInterface;
+          import android.content.Intent;
+          import android.provider.MediaStore;
+          import android.graphics.Bitmap;
+          import android.media.MediaRecorder;
+          import android.media.MediaPlayer;
+          import android.widget.Toast;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.ByteArrayOutputStream;
+          import android.util.Base64;
+
+          public class MainActivity extends Activity {
+              WebView web;
+              MediaRecorder recorder;
+              MediaPlayer player;
+              File recordingFile;
+              static final int CAMERA_REQUEST = 71;
+
+              @Override
+              public void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  web = new WebView(this);
+                  web.setBackgroundColor(0xFF090909);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true);
+                  web.addJavascriptInterface(new Bridge(), "Native");
+                  setContentView(web);
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+
+              class Bridge {
+                  @JavascriptInterface
+                  public void startRecording() {
+                      runOnUiThread(() -> {
+                          if (checkSelfPermission("android.permission.RECORD_AUDIO")
+                                  != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                              requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, 72);
+                              return;
+                          }
+                          beginRecording();
+                      });
+                  }
+
+                  @JavascriptInterface
+                  public void stopRecording() {
+                      runOnUiThread(() -> {
+                          try {
+                              if (recorder != null) {
+                                  recorder.stop();
+                                  recorder.release();
+                                  recorder = null;
+                                  String name = recordingFile.getName();
+                                  web.evaluateJavascript("window.audioSaved(" +
+                                      org.json.JSONObject.quote(name) + ")", null);
+                              }
+                          } catch (Exception e) {
+                              Toast.makeText(MainActivity.this, "Kayıt tamamlanamadı", Toast.LENGTH_SHORT).show();
+                          }
+                      });
+                  }
+
+                  @JavascriptInterface
+                  public void takePhoto() {
+                      runOnUiThread(() -> {
+                          try {
+                              Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                              startActivityForResult(i, CAMERA_REQUEST);
+                          } catch (Exception e) {
+                              Toast.makeText(MainActivity.this, "Kamera açılamadı", Toast.LENGTH_SHORT).show();
+                          }
+                      });
+                  }
+
+                  @JavascriptInterface
+                  public void playRecording(String name) {
+                      runOnUiThread(() -> {
+                          try {
+                              if (player != null) {
+                                  player.release();
+                                  player = null;
+                              }
+                              File f = new File(getFilesDir(), "recordings/" + new File(name).getName());
+                              player = new MediaPlayer();
+                              player.setDataSource(f.getAbsolutePath());
+                              player.prepare();
+                              player.start();
+                          } catch (Exception e) {
+                              Toast.makeText(MainActivity.this, "Ses açılamadı", Toast.LENGTH_SHORT).show();
+                          }
+                      });
+                  }
+
+                  @JavascriptInterface
+                  public void showMessage(String message) {
+                      runOnUiThread(() -> Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show());
+                  }
+              }
+
+              void beginRecording() {
+                  try {
+                      File dir = new File(getFilesDir(), "recordings");
+                      dir.mkdirs();
+                      recordingFile = new File(dir, "ses_" + System.currentTimeMillis() + ".m4a");
+                      recorder = new MediaRecorder();
+                      recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
+                      recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+                      recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+                      recorder.setOutputFile(recordingFile.getAbsolutePath());
+                      recorder.prepare();
+                      recorder.start();
+                      web.evaluateJavascript("window.audioStarted()", null);
+                  } catch (Exception e) {
+                      Toast.makeText(this, "Mikrofon başlatılamadı", Toast.LENGTH_SHORT).show();
+                  }
+              }
+
+              @Override
+              public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+                  super.onRequestPermissionsResult(requestCode, permissions, results);
+                  if (requestCode == 72 && results.length > 0 &&
+                      results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                      beginRecording();
+                  }
+              }
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  super.onActivityResult(requestCode, resultCode, data);
+                  if (requestCode == CAMERA_REQUEST && resultCode == RESULT_OK && data != null) {
+                      try {
+                          Bitmap bitmap = (Bitmap)data.getExtras().get("data");
+                          if (bitmap == null) return;
+                          int max = 900;
+                          float scale = Math.min(1f, (float)max / Math.max(bitmap.getWidth(), bitmap.getHeight()));
+                          Bitmap small = Bitmap.createScaledBitmap(bitmap,
+                              (int)(bitmap.getWidth()*scale), (int)(bitmap.getHeight()*scale), true);
+                          ByteArrayOutputStream out = new ByteArrayOutputStream();
+                          small.compress(Bitmap.CompressFormat.JPEG, 70, out);
+                          String encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                          web.evaluateJavascript("window.photoSaved('data:image/jpeg;base64," + encoded + "')", null);
+                      } catch (Exception e) {
+                          Toast.makeText(this, "Fotoğraf kaydedilemedi", Toast.LENGTH_SHORT).show();
+                      }
+                  }
+              }
+
+              @Override
+              public void onBackPressed() {
+                  web.evaluateJavascript("goHome()", null);
+              }
+
+              @Override
+              protected void onDestroy() {
+                  if (recorder != null) {
+                      try { recorder.stop(); } catch (Exception ignored) {}
+                      recorder.release();
+                  }
+                  if (player != null) player.release();
+                  super.onDestroy();
+              }
+          }
+          EOF
+
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="tr">
+          <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+          <title>Sekreterim</title>
+          <style>
+          *{box-sizing:border-box}
+          body{margin:0;background:#090909;color:#f4f0e5;font-family:Arial,sans-serif}
+          header{padding:22px 18px 15px;background:#111;border-bottom:1px solid #302713;position:sticky;top:0;z-index:4}
+          .brand{font-size:27px;font-weight:800;color:#edbd39;letter-spacing:.2px}
+          .sub{font-size:12px;color:#9b9688;margin-top:5px}
+          main{padding:17px 15px 100px;max-width:720px;margin:auto}
+          h2{font-size:22px;margin:8px 0 15px}
+          h3{font-size:16px;margin:5px 0 12px;color:#edbd39}
+          .date{font-size:12px;color:#aaa;margin-top:10px}
+          .hero{background:linear-gradient(135deg,#211b0d,#121212 65%);border:1px solid #55431d;border-radius:18px;padding:19px;margin-bottom:18px}
+          .hero strong{font-size:22px;color:#f2c64d}
+          .hero p{color:#aaa;font-size:13px;line-height:1.5}
+          .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+          .tile{background:#151515;border:1px solid #292929;border-radius:15px;padding:15px 12px;min-height:94px;text-align:left;color:#f4f0e5}
+          .tile b{display:block;color:#edbd39;font-size:15px;margin:8px 0 4px}
+          .tile small{color:#96918a;font-size:11px}
+          .ico{font-size:22px}
+          .panel{background:#141414;border:1px solid #302b20;border-radius:15px;padding:15px;margin:12px 0}
+          input,textarea,select{width:100%;background:#090909;border:1px solid #39352d;border-radius:10px;padding:13px;color:white;margin:6px 0 11px;font-size:14px}
+          textarea{min-height:110px;resize:vertical}
+          label{font-size:12px;color:#c9b77d}
+          button{border:0;border-radius:10px;background:#e9b82e;color:#17130a;font-weight:700;padding:12px 15px;font-size:13px}
+          button.secondary{background:#29251a;color:#edc44e;border:1px solid #57451d}
+          button.danger{background:#402020;color:#ffb5a9}
+          .wide{width:100%}
+          .item{background:#1b1b1b;border:1px solid #303030;border-radius:12px;padding:13px;margin:9px 0;overflow-wrap:anywhere}
+          .item strong{color:#f0c64b}
+          .muted{font-size:12px;color:#999;margin-top:6px;white-space:pre-wrap}
+          .actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+          .nav{position:fixed;bottom:0;left:0;right:0;background:#111;border-top:1px solid #40331a;display:flex;justify-content:space-around;padding:10px 3px calc(10px + env(safe-area-inset-bottom));z-index:5}
+          .nav button{background:transparent;color:#aaa;padding:7px 4px;font-size:10px;min-width:52px}
+          .nav button.active{color:#f0c443}
+          .hidden{display:none}
+          .gold{color:#edbd39}
+          .big{font-size:28px;font-weight:bold;color:#edbd39}
+          .calc{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+          .calc button{height:55px;font-size:18px;background:#222;color:#f4d36c}
+          .calc button.op{background:#483816}
+          .calc input{grid-column:1/-1;height:58px;text-align:right;font-size:25px}
+          .check{display:flex;align-items:center;gap:9px;color:#ddd}
+          .check input{width:auto;margin:0}
+          img.photo{max-width:100%;border-radius:10px;margin-top:8px}
+          .empty{color:#777;text-align:center;padding:22px;font-size:13px}
+          </style>
+          </head>
+          <body>
+          <header>
+            <div class="brand">Sekreterim</div>
+            <div class="sub">Günlük hayatın düzenli yardımcısı</div>
+            <div class="date" id="today"></div>
+          </header>
+          <main id="app"></main>
+          <nav class="nav" id="nav">
+            <button data-page="home" class="active">⌂<br>Ana sayfa</button>
+            <button data-page="notes">▤<br>Notlar</button>
+            <button data-page="agenda">▦<br>Ajanda</button>
+            <button data-page="money">₺<br>Para</button>
+            <button data-page="more">•••<br>Diğer</button>
+          </nav>
+          <script>
+          const $=id=>document.getElementById(id);
+          const read=(k)=>{try{return JSON.parse(localStorage.getItem('sek_'+k)||'[]')}catch(e){return []}};
+          const save=(k,v)=>localStorage.setItem('sek_'+k,JSON.stringify(v));
+          let page='home',calcValue='';
+          const dateNow=()=>new Date().toLocaleDateString('tr-TR');
+          $('today').textContent=new Date().toLocaleDateString('tr-TR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+
+          function addItem(key,obj){let a=read(key);a.unshift({...obj,id:Date.now(),created:new Date().toLocaleString('tr-TR')});save(key,a);render()}
+          function removeItem(key,id){save(key,read(key).filter(x=>x.id!==id));render()}
+          function list(key,empty='Henüz kayıt yok.'){
+            let a=read(key);
+            if(!a.length)return `<div class="empty">${empty}</div>`;
+            return a.map(x=>`<div class="item"><strong>${esc(x.title||x.name||'Kayıt')}</strong><div class="muted">${esc(x.body||x.detail||'')}</div>${x.amount!==undefined?`<div class="gold">${esc(String(x.amount))} ₺</div>`:''}${x.date?`<div class="muted">Tarih: ${esc(x.date)}</div>`:''}${x.photo?`<img class="photo" src="${x.photo}">`:''}<div class="muted">${esc(x.created||'')}</div><div class="actions">${x.done!==undefined?`<button class="secondary" onclick="toggleDone('${key}',${x.id})">${x.done?'Tamamlandı':'Tamamla'}</button>`:''}<button class="danger" onclick="removeItem('${key}',${x.id})">Sil</button></div></div>`).join('');
+          }
+          function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+          function toggleDone(k,id){let a=read(k);let x=a.find(v=>v.id===id);if(x)x.done=!x.done;save(k,a);render()}
+          function form(title,fields,button,action){
+            return `<div class="panel"><h3>${title}</h3>${fields}<button class="wide" onclick="${action}">${button}</button></div>`;
+          }
+          function field(label,id,type='text',placeholder=''){
+            return `<label>${label}</label><input id="${id}" type="${type}" placeholder="${placeholder}">`;
+          }
+          function area(label,id,placeholder=''){
+            return `<label>${label}</label><textarea id="${id}" placeholder="${placeholder}"></textarea>`;
+          }
+          function val(id){return $(id).value.trim()}
+          function home(){
+            const tasks=read('tasks'),notes=read('notes'),bills=read('bills'),meds=read('meds');
+            return `<div class="hero"><strong>Merhaba!</strong><p>Bugününü planla, kayıtlarını düzenle ve önemli bilgilerini tek yerde tut.</p><div class="date">Bugünkü görev: ${tasks.filter(x=>!x.done).length} · Not: ${notes.length} · Fatura: ${bills.filter(x=>!x.done).length}</div></div>
+            <h2>Hızlı erişim</h2><div class="grid">
+            ${tile('📝','Notlar','Yaz, düzenle ve sakla','notes')}
+            ${tile('📅','Ajanda','Plan ve görevler','agenda')}
+            ${tile('🧮','Hesap makinesi','Matematik işlemleri','calculator')}
+            ${tile('🎙️','Ses kayıtları','Ses kaydet ve dinle','recorder')}
+            ${tile('📷','Kamerayla not','Fotoğraf ç
