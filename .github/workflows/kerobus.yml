@@ -1,0 +1,344 @@
+
+name: KeroBus APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/kerobus.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Java 17 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle kur
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Android projesini oluştur
+        shell: bash
+        run: |
+          mkdir -p app/src/main/java/com/kerobus/game
+          mkdir -p app/src/main/assets
+          mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/values
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "KeroBus"
+          include(":app")
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.kerobus.game'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.kerobus.game'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="KeroBus"
+                  android:usesCleartextTraffic="false"
+                  android:hardwareAccelerated="true">
+                  <activity
+                      android:name=".MainActivity"
+                      android:screenOrientation="landscape"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/kerobus/game/MainActivity.java <<'EOF'
+          package com.kerobus.game;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import android.webkit.WebSettings;
+          import android.view.View;
+          import android.view.WindowManager;
+
+          public class MainActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().setFlags(
+                      WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                      WindowManager.LayoutParams.FLAG_FULLSCREEN
+                  );
+
+                  WebView web = new WebView(this);
+                  web.setBackgroundColor(0xFF87CEEB);
+                  WebSettings settings = web.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setAllowFileAccess(true);
+                  settings.setMediaPlaybackRequiresUserGesture(false);
+                  web.setSystemUiVisibility(
+                      View.SYSTEM_UI_FLAG_FULLSCREEN |
+                      View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                      View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                      View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                      View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+                      View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                  );
+                  setContentView(web);
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+          }
+          EOF
+
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <resources>
+              <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+                  <item name="android:fontFamily">sans</item>
+                  <item name="android:colorAccent">#ffb300</item>
+                  <item name="android:windowActionModeOverlay">true</item>
+              </style>
+          </resources>
+          EOF
+
+          curl -L --fail \
+            https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js \
+            -o app/src/main/assets/three.min.js
+
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="tr">
+          <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+          <title>KeroBus</title>
+          <style>
+          *{box-sizing:border-box;user-select:none;-webkit-user-select:none}
+          body{margin:0;overflow:hidden;background:#87ceeb;font-family:Arial;color:white}
+          canvas{display:block}
+          #brand{position:absolute;top:12px;left:14px;font-size:23px;font-weight:900;text-shadow:0 2px 5px #123}
+          #hud{position:absolute;top:12px;right:12px;background:#071522c9;padding:10px 14px;border-radius:12px;text-align:right;min-width:112px}
+          #speed{font-size:29px;font-weight:bold;color:#ffc928}
+          #mission{position:absolute;top:83px;left:50%;transform:translateX(-50%);background:#071522c9;padding:9px 15px;border-radius:10px;font-size:13px;white-space:nowrap}
+          #controls{position:absolute;bottom:15px;left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 18px;pointer-events:none}
+          .group{display:flex;gap:10px;align-items:end;pointer-events:auto}
+          .control{width:65px;height:65px;border:2px solid #ffffff80;border-radius:18px;background:#071522bd;color:white;font-size:25px;font-weight:bold;touch-action:none}
+          .control:active{background:#e6a900}
+          .pedal{width:72px;height:76px;font-size:14px}
+          #start{position:absolute;inset:0;background:linear-gradient(#071522a8,#071522e8);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+          #start h1{font-size:42px;margin:0;color:#ffc928;text-shadow:0 3px 8px #000}
+          #start p{max-width:300px;line-height:1.5}
+          #start button{padding:15px 42px;border:0;border-radius:12px;background:#ffc928;color:#17202a;font-size:19px;font-weight:bold}
+          #toast{position:absolute;top:48%;left:50%;transform:translate(-50%,-50%);background:#071522dd;padding:14px 22px;border-radius:12px;display:none;text-align:center}
+          </style>
+          </head>
+          <body>
+          <div id="brand">🚌 KeroBus</div>
+          <div id="hud"><div id="speed">0 km/h</div><div id="gear">D · Sürüş</div><div id="money">₺ 2.500</div></div>
+          <div id="mission">📍 İlk durağa ilerle</div>
+          <div id="controls">
+            <div class="group">
+              <button class="control" id="left">◀</button>
+              <button class="control" id="right">▶</button>
+            </div>
+            <div class="group">
+              <button class="control pedal" id="brake">FREN</button>
+              <button class="control pedal" id="gas">GAZ</button>
+            </div>
+          </div>
+          <div id="toast"></div>
+          <div id="start">
+            <h1>KeroBus</h1>
+            <p>Şehir içi otobüs sürüşüne hazır mısın?<br>Gaz ve frenle hızını ayarla, direksiyonla yolunu bul ve durağa ulaş.</p>
+            <button id="play">SEFERİ BAŞLAT</button>
+          </div>
+          <script src="three.min.js"></script>
+          <script>
+          let scene,camera,renderer,bus,clock;
+          let speed=0,steer=0,started=false,distance=0,stops=0,money=2500;
+          let gas=false,brake=false,left=false,right=false;
+          let roadLines=[],buildings=[];
+          const $=id=>document.getElementById(id);
+
+          function box(w,h,d,color,x,y,z,parent=scene){
+            const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color,roughness:.85}));
+            m.position.set(x,y,z);parent.add(m);return m;
+          }
+          function makeBus(){
+            bus=new THREE.Group();
+            box(2.45,1.25,5.5,0xf0bd20,0,1.35,0,bus);
+            box(2.38,1.05,2.2,0xe9b51d,0,2.45,-.45,bus);
+            box(2.40,.75,1.45,0x182d3c,0,2.55,1.45,bus);
+            box(2.42,.7,2.1,0x18384b,0,2.35,-1.7,bus);
+            box(2.46,.12,5.55,0x263746,0,.68,0,bus);
+            for(let i=0;i<5;i++){
+              box(.035,.48,.55,0x9ed8ed,-1.225,2.25,.35-i*.72,bus);
+              box(.035,.48,.55,0x9ed8ed,1.225,2.25,.35-i*.72,bus);
+            }
+            for(let z of [-1.8,1.8]){
+              for(let x of [-1.22,1.22]){
+                const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,.22,20),new THREE.MeshStandardMaterial({color:0x151515}));
+                wheel.rotation.z=Math.PI/2;wheel.position.set(x,.55,z);bus.add(wheel);
+              }
+            }
+            box(.65,.18,.08,0xffffff,0,.95,2.78,bus);
+            box(.35,.2,.08,0xffefb0,-.8,1.45,2.78,bus);
+            box(.35,.2,.08,0xffefb0,.8,1.45,2.78,bus);
+            scene.add(bus);bus.position.set(0,0,4);
+          }
+
+          function init(){
+            scene=new THREE.Scene();scene.background=new THREE.Color(0x87ceeb);
+            scene.fog=new THREE.Fog(0x87ceeb,45,190);
+            camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,400);
+            camera.position.set(0,7,14);
+            renderer=new THREE.WebGLRenderer({antialias:true});
+            renderer.setSize(innerWidth,innerHeight);
+            renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+            renderer.shadowMap.enabled=true;
+            document.body.appendChild(renderer.domElement);
+            scene.add(new THREE.HemisphereLight(0xffffff,0x657b50,2));
+            const sun=new THREE.DirectionalLight(0xffffff,2);
+            sun.position.set(-20,35,15);scene.add(sun);
+            box(220,.2,260,0x4d9146,0,-.25,-75);
+            box(13,.15,260,0x30363b,0,-.1,-75);
+            for(let x of [-4.35,4.35])box(.25,.18,260,0xe8e2c9,x,.02,-75);
+            for(let z=15;z>-210;z-=9){
+              box(.16,.04,4,0xffffff,0,.015,z);
+            }
+            for(let side of [-1,1]){
+              for(let z=12;z>-190;z-=13){
+                const h=5+Math.random()*13,w=4+Math.random()*5;
+                const colors=[0xc6b9a2,0x9bb0ba,0xd6c6a9,0xb3c2a3,0xaaa0b5];
+                const b=box(w,h,5,colors[Math.floor(Math.random()*colors.length)],side*(11+Math.random()*5),h/2,z);
+                buildings.push(b);
+                for(let yy=1.5;yy<h-1;yy+=2.3){
+                  for(let xx=-w/2+1;xx<w/2;xx+=1.7){
+                    box(.55,.65,.04,0x8ed0e5,b.position.x+xx,yy,z+2.53);
+                  }
+                }
+                if(Math.random()>.55){
+                  const trunk=box(.35,2,.35,0x68452b,side*7,1,z-4);
+                  const leaves=new THREE.Mesh(new THREE.SphereGeometry(1.5,8,7),new THREE.MeshStandardMaterial({color:0x27743a}));
+                  leaves.position.set(side*7,3,z-4);scene.add(leaves);
+                }
+              }
+            }
+            makeBus();
+            clock=new THREE.Clock();
+            animate();
+          }
+
+          function animate(){
+            requestAnimationFrame(animate);
+            const dt=Math.min(clock.getDelta(),.04);
+            if(started){
+              if(gas)speed=Math.min(95,speed+25*dt);
+              else speed=Math.max(0,speed-5*dt);
+              if(brake)speed=Math.max(0,speed-48*dt);
+              if(left)steer=Math.max(-1,steer-2.5*dt);
+              else if(right)steer=Math.min(1,steer+2.5*dt);
+              else steer*=.9;
+              bus.position.x+=steer*speed*.012;
+              bus.position.x=THREE.MathUtils.clamp(bus.position.x,-4.1,4.1);
+              bus.position.z-=speed*.012;
+              distance+=speed*.012;
+              if(bus.position.z < -160){
+                bus.position.z=4;distance=0;stops++;
+                money+=250;
+                $('mission').textContent='🎉 Durak tamamlandı! Yeni sefer başladı';
+                showToast('Durak tamamlandı! +₺250');
+                setTimeout(()=>{$('mission').textContent='📍 Sonraki durağa ilerle'},2500);
+              }
+              $('speed').textContent=Math.round(speed)+' km/h';
+              $('money').textContent='₺ '+money.toLocaleString('tr-TR');
+              $('gear').textContent=speed>0?'D · Sürüş':'N · Bekliyor';
+            }
+            const target=new THREE.Vector3(bus.position.x*.45,3.8,bus.position.z+9);
+            camera.position.lerp(new THREE.Vector3(bus.position.x*.55,6.5,bus.position.z+13),.08);
+            camera.lookAt(target);
+            renderer.render(scene,camera);
+          }
+
+          function showToast(t){
+            $('toast').textContent=t;$('toast').style.display='block';
+            setTimeout(()=>$('toast').style.display='none',1800);
+          }
+          function hold(id,fn){
+            const el=$(id);
+            el.addEventListener('pointerdown',e=>{e.preventDefault();fn(true)});
+            el.addEventListener('pointerup',()=>fn(false));
+            el.addEventListener('pointerleave',()=>fn(false));
+            el.addEventListener('pointercancel',()=>fn(false));
+          }
+          hold('gas',v=>gas=v);hold('brake',v=>brake=v);
+          hold('left',v=>left=v);hold('right',v=>right=v);
+          $('play').onclick=()=>{
+            started=true;$('start').style.display='none';
+            showToast('KeroBus seferi başladı!');
+          };
+          addEventListener('resize',()=>{
+            if(!camera)return;
+            camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+            renderer.setSize(innerWidth,innerHeight);
+          });
+          init();
+          </script>
+          </body>
+          </html>
+          EOF
+
+      - name: APK oluştur
+        run: gradle assembleDebug
+
+      - name: APK dosyasını yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: KeroBus-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          
