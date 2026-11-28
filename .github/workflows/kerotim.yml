@@ -1,0 +1,252 @@
+
+name: KeroTim APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/kerotim.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: KeroTim projesini olustur
+        run: |
+          mkdir -p app/src/main/assets
+          mkdir -p app/src/main/java/com/kerotim/game
+          mkdir -p app/src/main/res/drawable
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "KeroTim"
+          include ':app'
+          EOF
+
+          echo "plugins { id 'com.android.application' version '8.7.3' apply false }" > build.gradle
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'com.kerotim.game'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.kerotim.game'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="KeroTim"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:icon="@drawable/kerotim_icon">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/drawable/kerotim_icon.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#10251C" android:pathData="M0,0h108v108h-108z"/>
+              <path android:fillColor="#277B48" android:pathData="M54,5a49,49 0,1 0,0 98a49,49 0,1 0,0 -98"/>
+              <path android:fillColor="#B8FF9C" android:pathData="M54,17a37,37 0,1 0,0 74a37,37 0,1 0,0 -74"/>
+              <path android:fillColor="#16432B" android:pathData="M54,25a29,29 0,1 0,0 58a29,29 0,1 0,0 -58"/>
+              <path android:fillColor="#FFFFFF" android:pathData="M34,34h8v17l17,-17h11L52,53l19,22H60L46,58l-4,4v13h-8z"/>
+          </vector>
+          EOF
+
+          cat > app/src/main/java/com/kerotim/game/MainActivity.java <<'EOF'
+          package com.kerotim.game;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import android.webkit.WebSettings;
+          import android.webkit.WebViewClient;
+
+          public class MainActivity extends Activity {
+              WebView web;
+              @Override public void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  web = new WebView(this);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  web.setWebViewClient(new WebViewClient());
+                  setContentView(web);
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+              @Override public void onBackPressed() {
+                  if(web != null && web.canGoBack()) web.goBack();
+                  else super.onBackPressed();
+              }
+          }
+          EOF
+
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="tr">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+          <meta name="theme-color" content="#10251c">
+          <title>KeroTim</title>
+          <style>
+          *{box-sizing:border-box}
+          body{margin:0;background:#0b1712;color:white;font-family:Arial,sans-serif}
+          header{padding:15px;background:#10251c;display:flex;align-items:center;gap:12px;border-bottom:1px solid #31583d}
+          .logo{width:43px;height:43px;border-radius:50%;background:linear-gradient(140deg,#b8ff9c,#277b48);display:grid;place-items:center;color:#10301c;font-size:25px;font-weight:900;border:3px solid #d4ffc4}
+          .brand{font-size:25px;font-weight:900;letter-spacing:1px}
+          .brand span{color:#a8f58d}
+          main{max-width:600px;margin:auto;padding:15px 14px 35px}
+          .hero{background:linear-gradient(140deg,#245b38,#10251c);border:1px solid #4b8654;border-radius:22px;padding:22px;text-align:center}
+          .hero h1{font-size:34px;margin:8px 0;color:#c5ffac}
+          .hero p{color:#d0e7d0;line-height:1.5}
+          button{border:0;border-radius:13px;background:#a5ed83;color:#10251c;padding:13px 19px;font-weight:bold;font-size:15px}
+          .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:15px 0}
+          .stat{background:#172b20;border:1px solid #31583d;border-radius:13px;padding:12px;text-align:center}
+          .stat b{display:block;font-size:21px;color:#b8ff9c}
+          .stat small{color:#a9c5ac}
+          h2{font-size:20px}
+          .levels{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+          .level{background:#1b3023;color:white;border:1px solid #42694b;padding:15px 4px}
+          .level.locked{opacity:.38}
+          .level.done{background:#315e38;color:#d7ffbd}
+          #game{display:none}
+          #arena{height:430px;position:relative;overflow:hidden;border-radius:20px;border:2px solid #5c9558;background:radial-gradient(ellipse at 50% 90%,#426c39,#183b29 55%,#10251c);touch-action:manipulation}
+          .tree{position:absolute;bottom:0;width:100%;height:95px;background:linear-gradient(0deg,#152d1e,#294b2b);clip-path:polygon(0 40%,12% 15%,22% 50%,35% 10%,48% 45%,60% 15%,72% 50%,84% 5%,100% 40%,100% 100%,0 100%)}
+          .target{position:absolute;width:58px;height:58px;border-radius:50%;border:5px solid #d9ffb9;background:radial-gradient(circle,#fff 0 12%,#a9f77b 14% 30%,#327e46 33% 54%,#d8ffb6 57% 64%,#28633a 67%);box-shadow:0 0 20px #b8ff9c;display:grid;place-items:center;z-index:2}
+          .target:after{content:"";width:9px;height:9px;border-radius:50%;background:#fff}
+          .gamebar{display:flex;justify-content:space-between;margin:10px 0;font-weight:bold}
+          .hidden{display:none}
+          .message{text-align:center;padding:20px;background:#172b20;border-radius:16px;margin-top:13px}
+          .muted{color:#abc4af;font-size:13px}
+          </style>
+          </head>
+          <body>
+          <header><div class="logo">K</div><div class="brand">KERO<span>TIM</span></div></header>
+          <main>
+          <section id="menu">
+            <div class="hero">
+              <div style="font-size:48px">🌲 🎯 🌲</div>
+              <h1>KEROTIM</h1>
+              <p>Doğanın ışıklı hedeflerini yakala!<br>Refleksini geliştir, seviyeleri tamamla.</p>
+              <button onclick="start(1)">OYUNA BAŞLA</button>
+            </div>
+            <div class="stats">
+              <div class="stat"><b id="best">0</b><small>Rekor</small></div>
+              <div class="stat"><b id="unlocked">1</b><small>Açık seviye</small></div>
+              <div class="stat"><b>⭐</b><small>Yıldız kazan</small></div>
+            </div>
+            <h2>Seviyeler</h2>
+            <div class="levels" id="levels"></div>
+            <p class="muted">Hedeflere dokun, puan kazan. Her seviyede hedefler daha hızlı belirir.</p>
+          </section>
+          <section id="game">
+            <div class="gamebar"><span id="levelText">Seviye 1</span><span>⭐ <b id="score">0</b></span><span>⏱ <b id="time">30</b></span></div>
+            <div id="arena"><div class="tree"></div></div>
+            <div class="message"><b id="hint">Işıklı hedeflere dokun!</b><p class="muted" id="subhint">Seviyeyi geçmek için yeterli puanı topla.</p><button id="next" class="hidden" onclick="nextLevel()">SONRAKİ SEVİYE →</button><button id="again" class="hidden" onclick="start(current)">TEKRAR DENE</button><button onclick="home()" style="background:#31583d;color:white;margin-left:5px">MENÜ</button></div>
+          </section>
+          </main>
+          <script>
+          let best=Number(localStorage.ktbest||0),maxLevel=Number(localStorage.ktlevel||1);
+          let current=1,score=0,time=30,timer=null,spawn=null,active=true;
+          const $=id=>document.getElementById(id);
+          function refresh(){
+            $('best').textContent=best;$('unlocked').textContent=maxLevel;
+            $('levels').innerHTML=Array.from({length:20},(_,i)=>{let n=i+1;return `<button class="level ${n>maxLevel?'locked':''} ${n<maxLevel?'done':''}" onclick="${n<=maxLevel?`start(${n})`:''}">${n<=maxLevel?'★':'🔒'}<br>${n}</button>`}).join('');
+          }
+          function home(){clearInterval(timer);clearInterval(spawn);$('game').style.display='none';$('menu').style.display='block';refresh()}
+          function start(level){
+            current=level;score=0;time=30;active=true;
+            $('menu').style.display='none';$('game').style.display='block';
+            $('hint').textContent='Işıklı hedeflere dokun!';
+            $('subhint').textContent='Hedefleri yakalayarak puan topla.';
+            $('next').classList.add('hidden');$('again').classList.add('hidden');
+            $('levelText').textContent='Seviye '+level;
+            update();clearInterval(timer);clearInterval(spawn);$('arena').querySelectorAll('.target').forEach(x=>x.remove());
+            spawnTarget();
+            spawn=setInterval(spawnTarget,Math.max(430,1150-level*35));
+            timer=setInterval(()=>{time--;update();if(time<=0)finish()},1000);
+          }
+          function update(){$('score').textContent=score;$('time').textContent=time}
+          function spawnTarget(){
+            if(!active)return;
+            let a=$('arena'),t=document.createElement('button');t.className='target';
+            let size=Math.max(37,58-current);
+            t.style.width=size+'px';t.style.height=size+'px';
+            t.style.left=Math.random()*(a.clientWidth-size)+'px';
+            t.style.top=Math.random()*(a.clientHeight-120-size)+'px';
+            t.onclick=()=>{if(!active)return;score+=10+current; t.remove();update();if(score>=current*60)finish(true)};
+            a.appendChild(t);
+            setTimeout(()=>t.remove(),Math.max(650,1900-current*45));
+          }
+          function finish(won=false){
+            if(!active)return;active=false;clearInterval(timer);clearInterval(spawn);
+            $('arena').querySelectorAll('.target').forEach(x=>x.remove());
+            if(won){
+              $('hint').textContent='Seviye tamamlandı! 🎉';
+              $('subhint').textContent='Harika! Yeni seviyenin kilidi açıldı.';
+              maxLevel=Math.max(maxLevel,Math.min(20,current+1));
+              localStorage.ktlevel=maxLevel;
+              $('next').classList.remove('hidden');
+            }else{
+              $('hint').textContent='Süre doldu!';
+              $('subhint').textContent='Tekrar dene ve hedef puana ulaş.';
+              $('again').classList.remove('hidden');
+            }
+            if(score>best){best=score;localStorage.ktbest=best}
+            refresh();
+          }
+          function nextLevel(){start(Math.min(20,current+1))}
+          refresh();
+          </script>
+          </body>
+          </html>
+          EOF
+
+      - name: APK olustur
+        run: gradle assembleDebug
+
+      - name: APK yayinla
+        uses: actions/upload-artifact@v4
+        with:
+          name: KeroTim-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          
