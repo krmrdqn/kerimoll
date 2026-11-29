@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Sekreterim</title>
+<style>
+:root{--teal:#087f8c;--ink:#172b3a;--muted:#708090;--bg:#f5f8fb;--line:#e6edf2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,Arial}
+header{background:#fff;padding:16px;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:4}
+.brand{display:flex;align-items:center;gap:12px}
+.brand img{width:52px;height:52px;border-radius:15px;object-fit:cover}
+.brand h1{font-size:23px;margin:0}
+.brand small,.muted{color:var(--muted)}
+main{padding:16px;max-width:760px;margin:auto}
+.hero{background:linear-gradient(120deg,#e3f7f5,#fff);border:1px solid #d8eeeb;border-radius:22px;padding:20px;margin-bottom:16px}
+.hero h2{margin:0 0 6px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tile{background:white;border:1px solid var(--line);border-radius:18px;padding:17px 14px;min-height:110px;text-align:left;color:var(--ink);font:inherit;box-shadow:0 3px 12px #18364a08}
+.tile b{display:block;margin-top:9px}
+.emoji{font-size:26px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:20px;padding:17px;margin-top:14px}
+.panel h2{margin:0 0 14px}
+.hidden{display:none!important}
+button,input,textarea{font:inherit}
+button{cursor:pointer}
+.primary,.secondary,.danger{border:0;border-radius:12px;padding:12px 15px;font-weight:650}
+.primary{background:var(--teal);color:#fff}
+.secondary{background:#e8f4f4;color:#086b75}
+.danger{background:#fff0ed;color:#b94d3f}
+.field{width:100%;padding:13px;border:1px solid #dce5eb;border-radius:12px;background:#fff;margin:7px 0 13px}
+textarea.field{min-height:100px;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{padding:12px;border:1px solid var(--line);border-radius:13px;margin:10px 0}
+.note img{width:100%;max-height:250px;object-fit:cover;border-radius:10px;margin-top:8px}
+.back{margin-bottom:12px}
+.display{background:#f0f7f7;border-radius:14px;padding:16px;text-align:right;font-size:30px;min-height:68px;overflow-wrap:anywhere}
+.calcgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.calcgrid button{border:0;border-radius:13px;padding:15px 3px;background:#f0f4f7;font-size:20px;font-weight:600}
+.calcgrid button.op{background:#e2f3f1;color:#087f8c}
+.calcgrid button.equal{background:var(--teal);color:white}
+.board{background:#b77a48;border:8px solid #6e432b;border-radius:16px;padding:8px;display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+.point{min-height:130px;border-radius:7px;background:#e4bd8e;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:4px 1px}
+.point:nth-child(even){background:#855139}
+.point .num{font-size:11px;color:#fff}
+.checker{width:23px;height:23px;border-radius:50%;border:2px solid #fff8;box-shadow:0 1px 3px #0005}
+.white{background:#f7f0df}
+.black{background:#202b36}
+.point.selected{outline:3px solid #ffcf4a}
+.gameinfo{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+.toast{color:#a34c3e;font-size:13px;min-height:22px}
+@media(min-width:600px){.grid{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+
+<header>
+ <div class="brand">
+  <img src="sekreterim_icon.jpg" alt="Sekreterim">
+  <div><h1>Sekreterim</h1><small>Gününü düzenle, işlerini kolaylaştır</small></div>
+ </div>
+</header>
+
+<main>
+<section id="home">
+ <div class="hero">
+  <h2>Merhaba 👋</h2>
+  <p>Notların, hesapların ve günlük planın tek yerde.</p>
+ </div>
+ <div class="grid">
+  <button class="tile" onclick="show('notes')"><span class="emoji">📷</span><b>Fotoğraflı notlar</b><span class="muted">Kamera ve galeri</span></button>
+  <button class="tile" onclick="show('calc')"><span class="emoji">🧮</span><b>Hesap makinesi</b><span class="muted">İşlem önceliği ve yüzde</span></button>
+  <button class="tile" onclick="show('tavla')"><span class="emoji">🎲</span><b>Tavla</b><span class="muted">İki kişilik mini oyun</span></button>
+  <button class="tile" onclick="show('calendar')"><span class="emoji">🗓️</span><b>Takvim</b><span class="muted">Günlük plan</span></button>
+ </div>
+</section>
+
+<section id="notes" class="panel hidden">
+ <button class="secondary back" onclick="home()">← Ana sayfa</button>
+ <h2>📷 Fotoğraflı not</h2>
+ <label>Not başlığı</label>
+ <input id="ntitle" class="field" placeholder="Not başlığı">
+ <label>Notun</label>
+ <textarea id="ntext" class="field" placeholder="Notunu buraya yaz..."></textarea>
+ <div class="row">
+  <button class="primary" onclick="takePhoto()">📸 Kamerayı aç</button>
+  <button class="secondary" onclick="document.getElementById('gallery').click()">Galeriden seç</button>
+  <input id="gallery" type="file" accept="image/*" capture="environment" hidden onchange="galleryPhoto(event)">
+ </div>
+ <div id="preview"></div>
+ <button class="primary" style="margin-top:12px" onclick="saveNote()">Notu kaydet</button>
+ <div id="notesList"></div>
+</section>
+
+<section id="calc" class="panel hidden">
+ <button class="secondary back" onclick="home()">← Ana sayfa</button>
+ <h2>🧮 Hesap makinesi</h2>
+ <div id="screen" class="display">0</div>
+ <div class="calcgrid" id="keys"></div>
+ <h3>Son işlemler</h3>
+ <div id="history" class="muted">Henüz işlem yok</div>
+</section>
+
+<section id="tavla" class="panel hidden">
+ <button class="secondary back" onclick="home()">← Ana sayfa</button>
+ <h2>🎲 Mini tavla</h2>
+ <div class="gameinfo"><b id="turn">Beyazın sırası</b><span id="dice">Zar: -</span></div>
+ <div class="row">
+  <button class="primary" onclick="rollDice()">Zar at</button>
+  <button class="secondary" onclick="newGame()">Yeni oyun</button>
+ </div>
+ <p class="muted">İki kişi aynı cihazda oynar. Önce kendi taşını, sonra hedef noktayı seç.</p>
+ <div id="board" class="board"></div>
+ <div id="gameMsg" class="toast"></div>
+</section>
+
+<section id="calendar" class="panel hidden">
+ <button class="secondary back" onclick="home()">← Ana sayfa</button>
+ <h2>🗓️ Günlük plan</h2>
+ <input type="date" id="day" class="field">
+ <textarea id="plan" class="field" placeholder="Bugünün planını yaz..."></textarea>
+ <button class="primary" onclick="savePlan()">Planı kaydet</button>
+ <div id="planStatus" class="muted"></div>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+let photoData=null;
+
+function show(id){
+ $('home').classList.add('hidden');
+ ['notes','calc','tavla','calendar'].forEach(x=>$(x).classList.add('hidden'));
+ $(id).classList.remove('hidden');
+ if(id==='notes')renderNotes();
+ if(id==='tavla')renderBoard();
+ if(id==='calendar')loadPlan();
+}
+function home(){
+ ['notes','calc','tavla','calendar'].forEach(x=>$(x).classList.add('hidden'));
+ $('home').classList.remove('hidden');
+}
+
+/* FOTOĞRAFLI NOT */
+function takePhoto(){
+ if(window.Android && Android.openCamera){
+  Android.openCamera();
+ }else{
+  $('gallery').click();
+ }
+}
+function cameraDone(data){
+ photoData=data;
+ $('preview').innerHTML='<img style="max-width:100%;max-height:230px;border-radius:12px" src="'+data+'">';
+}
+function cameraFailed(msg){alert(msg)}
+function galleryPhoto(e){
+ const f=e.target.files&&e.target.files[0];
+ if(!f)return;
+ const r=new FileReader();
+ r.onload=()=>{photoData=r.result;cameraDone(photoData)};
+ r.readAsDataURL(f);
+}
+function saveNote(){
+ let title=$('ntitle').value.trim();
+ let body=$('ntext').value.trim();
+ if(!title&&!body&&!photoData){alert('Önce not yaz veya fotoğraf ekle.');return}
+ let arr=JSON.parse(localStorage.getItem('sek_notes')||'[]');
+ arr.unshift({title,body,photo:photoData,date:new Date().toLocaleString('tr-TR')});
+ localStorage.setItem('sek_notes',JSON.stringify(arr));
+ $('ntitle').value='';
+ $('ntext').value='';
+ photoData=null;
+ $('preview').innerHTML='';
+ renderNotes();
+}
+function renderNotes(){
+ let arr=JSON.parse(localStorage.getItem('sek_notes')||'[]');
+ $('notesList').innerHTML=arr.map((n,i)=>`
+  <div class="note">
+   <b>${esc(n.title||'Başlıksız not')}</b>
+   <div class="muted">${esc(n.date)}</div>
+   <p>${esc(n.body||'')}</p>
+   ${n.photo?`<img src="${n.photo}">`:''}
+   <button class="danger" onclick="deleteNote(${i})">Sil</button>
+  </div>`).join('')||'<p class="muted">Henüz not yok.</p>';
+}
+function deleteNote(i){
+ let a=JSON.parse(localStorage.getItem('sek_notes')||'[]');
+ a.splice(i,1);
+ localStorage.setItem('sek_notes',JSON.stringify(a));
+ renderNotes();
+}
+function esc(s){
+ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* HESAP MAKİNESİ */
+let expr='',hist=[];
+const keys=['AC','⌫','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','±','0','.','='];
+function buildKeys(){
+ $('keys').innerHTML=keys.map(k=>
+  `<button class="${['÷','×','−','+','%'].includes(k)?'op':''} ${k==='='?'equal':''}" onclick="key('${k}')">${k}</button>`
+ ).join('')+
+ `<button class="op" onclick="key('(')">(</button>
+  <button class="op" onclick="key(')')">)</button>`;
+}
+function key(k){
+ if(k==='AC')expr='';
+ else if(k==='⌫')expr=expr.slice(0,-1);
+ else if(k==='='){
+  try{
+   let result=calculate(expr);
+   hist.unshift(expr+' = '+result);
+   hist=hist.slice(0,8);
+   expr=String(result);
+   $('history').innerHTML=hist.map(esc).join('<br>');
+  }catch(e){$('screen').textContent='Hatalı işlem';return}
+ }else if(k==='±'){
+  expr=expr.startsWith('-')?expr.slice(1):'-'+expr;
+ }else{
+  expr+=({'÷':'/','×':'*','−':'-'}[k]||k);
+ }
+ $('screen').textContent=expr||'0';
+}
+function calculate(s){
+ s=s.replace(/%/g,'/100');
+ let i=0;
+ function ws(){while(/\s/.test(s[i]||''))i++}
+ function atom(){
+  ws();
+  if(s[i]==='('){i++;let v=sum();ws();if(s[i++]!==')')throw 0;return v}
+  let m=s.slice(i).match(/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i);
+  if(!m)throw 0;
+  i+=m[0].length;
+  return Number(m[0]);
+ }
+ function unary(){
+  ws();
+  if(s[i]==='+'){i++;return unary()}
+  if(s[i]==='-'){i++;return-unary()}
+  return atom();
+ }
+ function product(){
+  let v=unary();
+  while(1){
+   ws();let op=s[i];
+   if(op!=='*'&&op!=='/')break;
+   i++;let b=unary();
+   v=op==='*'?v*b:v/b;
+  }
+  return v;
+ }
+ function sum(){
+  let v=product();
+  while(1){
+   ws();let op=s[i];
+   if(op!=='+'&&op!=='-')break;
+   i++;let b=product();
+   v=op==='+'?v+b:v-b;
+  }
+  return v;
+ }
+ if(!s.trim())throw 0;
+ let v=sum();ws();
+ if(i<s.length||!Number.isFinite(v))throw 0;
+ return Number(v.toPrecision(12));
+}
+buildKeys();
+
+/* MİNİ TAVLA */
+let points=[],player=0,dice=[],selected=-1;
+function newGame(){
+ points=Array(24).fill(0);
+ [[0,2,1],[11,5,-1],[16,3,-1],[18,5,1],[5,5,1],[7,3,1],[12,5,-1],[23,2,-1]]
+ .forEach(([p,n,c])=>points[p]=n*c);
+ player=0;dice=[];selected=-1;
+ $('gameMsg').textContent='Yeni oyun başladı.';
+ $('dice').textContent='Zar: -';
+ renderBoard();
+}
+function rollDice(){
+ if(dice.length){$('gameMsg').textContent='Önce elindeki zarları kullan.';return}
+ let a=1+Math.floor(Math.random()*6);
+ let b=1+Math.floor(Math.random()*6);
+ dice=a===b?[a,a,a,a]:[a,b];
+ $('dice').textContent='Zar: '+a+' - '+b;
+ selected=-1;
+ renderBoard();
+}
+function renderBoard(){
+ $('turn').textContent=player===0?'Beyazın sırası':'Siyahın sırası';
+ $('board').innerHTML='';
+ for(let i=0;i<24;i++){
+  let el=document.createElement('button');
+  el.className='point'+(selected===i?' selected':'');
+  el.innerHTML=`<span class="num">${i+1}</span><span>${
+   Array.from({length:Math.abs(points[i])},()=>`<i class="checker ${points[i]>0?'white':'black'}" style="display:block;margin:2px"></i>`).join('')
+  }</span>`;
+  el.onclick=()=>tapPoint(i);
+  $('board').appendChild(el);
+ }
+}
+function tapPoint(i){
+ if(!dice.length){$('gameMsg').textContent='Önce zar at.';return}
+ let own=player===0?1:-1;
+ if(selected<0){
+  if(points[i]*own>0){
+   selected=i;
+   $('gameMsg').textContent='Hedef noktayı seç.';
+  }else $('gameMsg').textContent='Kendi taşını seçmelisin.';
+ }else{
+  let dist=player===0?i-selected:selected-i;
+  let idx=dice.indexOf(Math.abs(dist));
+  if(dist===0||idx<0||points[i]*own< -1){
+   $('gameMsg').textContent='Bu hamle geçerli değil.';
+   selected=-1;renderBoard();return;
+  }
+  points[selected]-=own;
+  points[i]+=own;
+  dice.splice(idx,1);
+  selected=-1;
+  if(!dice.length){
+   player=1-player;
+   $('dice').textContent='Zar: -';
+   $('gameMsg').textContent='Sıra diğer oyuncuda.';
+  }else $('gameMsg').textContent='Hamle yapıldı. Kalan zarını kullan.';
+ }
+ renderBoard();
+}
+newGame();
+
+/* GÜNLÜK PLAN */
+function savePlan(){
+ let d=$('day').value;
+ if(!d){alert('Tarih seç.');return}
+ localStorage.setItem('sek_plan_'+d,$('plan').value);
+ $('planStatus').textContent='Plan kaydedildi.';
+}
+function loadPlan(){
+ let d=$('day');
+ if(!d.value)d.value=new Date().toISOString().slice(0,10);
+ $('plan').value=localStorage.getItem('sek_plan_'+d.value)||'';
+}
+$('day').addEventListener('change',loadPlan);
+</script>
+</body>
+</html>
